@@ -42,6 +42,13 @@ class ChatJobBook:
             for row in jobs
         )
 
+    def stop_running(self, jobs: tuple[ChatJob, ...], now_ms: int) -> tuple[ChatJob, ...]:
+        """Stop every running row whatever its kind."""
+        return tuple(
+            replace(row, state=STATE_STOPPED, updated_ms=now_ms) if row.state == STATE_RUNNING else row
+            for row in jobs
+        )
+
     def running(self, jobs: tuple[ChatJob, ...]) -> tuple[ChatJob, ...]:
         """Return the rows whose state is running, in order."""
         return tuple(row for row in jobs if row.state == STATE_RUNNING)
