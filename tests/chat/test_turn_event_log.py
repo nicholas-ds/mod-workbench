@@ -3,6 +3,7 @@
 import asyncio
 
 from workbench.chat.chat_event import KIND_RESULT, KIND_TEXT, ChatEvent
+from workbench.chat.session_event_log import SessionEventLog
 from workbench.chat.turn_event_log import TurnEventLog
 
 
@@ -15,7 +16,7 @@ async def _collect(log: TurnEventLog) -> list[ChatEvent]:
 
 
 async def test_late_follower_gets_replay_then_live_then_end() -> None:
-    log = TurnEventLog()
+    log = TurnEventLog(SessionEventLog())
     log.append(_event("one"))
     log.append(_event("two"))
 
@@ -35,7 +36,7 @@ async def test_late_follower_gets_replay_then_live_then_end() -> None:
 
 
 async def test_two_followers_both_get_all_events() -> None:
-    log = TurnEventLog()
+    log = TurnEventLog(SessionEventLog())
     log.append(_event("one"))
 
     first = asyncio.ensure_future(_collect(log))
@@ -48,30 +49,27 @@ async def test_two_followers_both_get_all_events() -> None:
     second_events = await second
     assert [event.text for event in first_events] == ["one", "two"]
     assert [event.text for event in second_events] == ["one", "two"]
-    assert len(log._subscribers) == 0
+    assert len(log._session._waiters) == 0
 
 
 async def test_follower_after_finish_gets_replay_only() -> None:
-    log = TurnEventLog()
+    log = TurnEventLog(SessionEventLog())
     log.append(_event("one"))
     log.append(_event("two"))
     log.finish()
 
     received = await _collect(log)
     assert [event.text for event in received] == ["one", "two"]
-    assert len(log._subscribers) == 0
+    assert len(log._session._waiters) == 0
 
 
-async def test_aclose_removes_queue_and_later_appends_are_safe() -> None:
-    log = TurnEventLog()
+async def test_aclose_is_safe_and_later_appends_are_stored() -> None:
+    log = TurnEventLog(SessionEventLog())
     log.append(_event("one"))
 
     follower = log.follow()
     assert await follower.__anext__() == _event("one")
-    assert len(log._subscribers) == 1
-
     await follower.aclose()
-    assert len(log._subscribers) == 0
 
     log.append(_event("two"))
     log.finish()
@@ -79,7 +77,7 @@ async def test_aclose_removes_queue_and_later_appends_are_safe() -> None:
 
 
 async def test_append_after_finish_is_ignored() -> None:
-    log = TurnEventLog()
+    log = TurnEventLog(SessionEventLog())
     log.append(ChatEvent(kind=KIND_RESULT, text="done"))
     log.finish()
     log.append(_event("late"))
@@ -87,3 +85,15 @@ async def test_append_after_finish_is_ignored() -> None:
     assert log.events() == (ChatEvent(kind=KIND_RESULT, text="done"),)
     received = await _collect(log)
     assert [event.text for event in received] == ["done"]
+
+
+async def test_turn_view_excludes_earlier_session_events() -> None:
+    session = SessionEventLog()
+    session.append(_event("before"))
+    log = TurnEventLog(session)
+    log.append(_event("mine"))
+    log.finish()
+
+    assert log.events() == (_event("mine"),)
+    received = await _collect(log)
+    assert [event.text for event in received] == ["mine"]

@@ -11,6 +11,7 @@ import asyncio
 from collections import deque
 
 from workbench.chat.chat_event import ChatEvent
+from workbench.chat.session_event_log import SessionEventLog
 from workbench.chat.turn_event_log import TurnEventLog
 
 
@@ -20,6 +21,7 @@ class TurnBook:
     def __init__(self) -> None:
         self._running: set[str] = set()
         self._logs: dict[str, TurnEventLog] = {}
+        self._sessions: dict[str, SessionEventLog] = {}
         self._pumps: dict[str, asyncio.Task[None]] = {}
         self._holds: dict[str, set[str]] = {}
         self._queued: dict[str, deque[str]] = {}
@@ -43,10 +45,16 @@ class TurnBook:
     def pump_of(self, name: str) -> asyncio.Task[None] | None:
         return self._pumps.get(name)
 
+    def session_log(self, name: str) -> SessionEventLog:
+        if name not in self._sessions:
+            self._sessions[name] = SessionEventLog()
+        return self._sessions[name]
+
     def offer(self, name: str, event: ChatEvent) -> None:
-        log = self._logs.get(name)
-        if log is not None:
-            log.append(event)
+        self.session_log(name).append(event)
+
+    def forget(self, name: str) -> None:
+        self._sessions.pop(name, None)
 
     def hold(self, name: str, request_id: str) -> None:
         self._holds.setdefault(name, set()).add(request_id)

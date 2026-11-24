@@ -17,6 +17,7 @@ from workbench.chat.chat_event import ChatEvent, KIND_ERROR, KIND_HANDOFF, KIND_
 from workbench.chat.handoff_inbox import HandoffInbox
 from workbench.chat.handoff_notice import HandoffNoticeBuilder
 from workbench.chat.pending_permission_store import PendingPermissionStore
+from workbench.chat.session_event_log import SequencedEvent
 from workbench.chat.session_summary import SessionSummary
 from workbench.chat.slash_command_lister import SlashCommandInfo
 from workbench.chat.turn_book import TurnBook
@@ -80,6 +81,10 @@ class ChatBackend(ABC):
         async for event in log.follow():
             yield event
 
+    def follow_session(self, name: str, after: int) -> AsyncIterator[SequencedEvent]:
+        """Follow the chat's whole session log; gaps between turns are fine."""
+        return self._book.session_log(name).follow(after)
+
     def is_running(self, name: str) -> bool:
         return self._book.is_running(name)
 
@@ -113,7 +118,7 @@ class ChatBackend(ABC):
         return None
 
     def _start_turn(self, name: str, prompt: str, announced: bool) -> TurnEventLog:
-        log = TurnEventLog()
+        log = TurnEventLog(self._book.session_log(name))
         if announced:
             log.append(ChatEvent(kind=KIND_USER, text=prompt))
         self._book.begin(name, log, asyncio.create_task(self._pump(name, prompt, log)))

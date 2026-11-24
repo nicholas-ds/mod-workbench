@@ -1,7 +1,8 @@
-"""Replayable log of one chat turn's events with live follow support.
+"""Per-turn view of the session event log with replay and live follow.
 
-Stores every ChatEvent of a turn so a reader that arrives late can replay
-the whole turn, then keep receiving live events until the turn finishes.
+A turn writes its events into the shared session log; this view replays the
+slice from its start seq, and once finish() runs it ignores everything the
+queued next turn appends to the same session log after that point.
 """
 
 from __future__ import annotations
@@ -10,46 +11,52 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from workbench.chat.chat_event import ChatEvent
+from workbench.chat.session_event_log import SequencedEvent, SessionEventLog
 
 
 class TurnEventLog:
-    """Records one turn's events; supports replay plus live followers."""
+    """One turn's slice of the session log; supports replay plus followers."""
 
-    def __init__(self) -> None:
-        self._events: list[ChatEvent] = []
-        self._subscribers: list[asyncio.Queue[ChatEvent | None]] = []
+    def __init__(self, session: SessionEventLog) -> None:
+        self._session = session
+        self._start_seq = session.last_seq() + 1
+        self._end_seq = 0
         self._finished = False
 
     def append(self, event: ChatEvent) -> None:
         if self._finished:
             return
-        self._events.append(event)
-        for queue in self._subscribers:
-            queue.put_nowait(event)
+        self._session.append(event)
 
     def finish(self) -> None:
+        self._end_seq = self._session.last_seq()
         self._finished = True
-        for queue in self._subscribers:
-            queue.put_nowait(None)
+        self._session.wake()
+
+    def _slice(self, seq: int) -> tuple[SequencedEvent, ...]:
+        after = self._session.after(seq)
+        if not self._finished:
+            return after
+        return tuple(item for item in after if item.seq <= self._end_seq)
 
     async def follow(self) -> AsyncIterator[ChatEvent]:
-        queue: asyncio.Queue[ChatEvent | None] = asyncio.Queue()
-        for event in list(self._events):
-            queue.put_nowait(event)
-        if self._finished:
-            queue.put_nowait(None)
-        self._subscribers.append(queue)
-        try:
-            while True:
-                item = await queue.get()
-                if item is None:
-                    return
-                yield item
-        finally:
-            self._subscribers.remove(queue)
+        seq = self._start_seq - 1
+        while True:
+            for sequenced in self._slice(seq):
+                yield sequenced.event
+                seq = sequenced.seq
+            if self._finished:
+                return
+            waiter = asyncio.Event()
+            self._session.register(waiter)
+            try:
+                if not self._slice(seq) and not self._finished:
+                    await waiter.wait()
+            finally:
+                self._session.unregister(waiter)
 
     def events(self) -> tuple[ChatEvent, ...]:
-        return tuple(self._events)
+        return tuple(item.event for item in self._slice(self._start_seq - 1))
 
     def is_finished(self) -> bool:
         return self._finished

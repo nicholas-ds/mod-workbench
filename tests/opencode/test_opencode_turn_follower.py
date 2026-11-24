@@ -16,6 +16,7 @@ from workbench.opencode.opencode_turn_follower import OpencodeTurnFollower, Turn
 from workbench.chat.pending_permission_store import PendingPermissionStore
 from workbench.chat.permission_card_builder import PermissionCardBuilder
 from workbench.chat.turn_book import TurnBook
+from workbench.chat.session_event_log import SessionEventLog
 from workbench.chat.turn_event_log import TurnEventLog
 
 
@@ -118,7 +119,7 @@ async def run_follow(
     follower, permissions, book = make_follower(
         timeout_seconds=timeout_seconds, poll_seconds=poll_seconds
     )
-    log = TurnEventLog()
+    log = TurnEventLog(SessionEventLog())
     await asyncio.wait_for(follower.follow("coder", client, "s-new", log, seen), 2.0)
     return client, log, permissions, book
 
@@ -210,7 +211,7 @@ async def test_permission_card_waits_answers_and_settles() -> None:
     ]
     client = FakeClient(polls)
     follower, permissions, book = make_follower()
-    log = TurnEventLog()
+    log = TurnEventLog(SessionEventLog())
     task = asyncio.create_task(follower.follow("coder", client, "s-new", log, frozenset()))
     card = await asyncio.wait_for(wait_for_card(log), 2.0)
     assert card.tool_name == "write"
@@ -241,6 +242,6 @@ async def test_deadline_interrupts_once_then_raises(break_interrupt: bool) -> No
     client = BrokenClient(polls) if break_interrupt else FakeClient(polls)
     follower, _permissions, _book = make_follower(timeout_seconds=0.05, poll_seconds=0.001)
     with pytest.raises(TimeoutError, match="timed out"):
-        await follower.follow("coder", client, "s-new", TurnEventLog(), frozenset())
+        await follower.follow("coder", client, "s-new", TurnEventLog(SessionEventLog()), frozenset())
     if not break_interrupt:
         assert client.interrupts == ["s-new"]

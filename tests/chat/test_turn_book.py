@@ -3,13 +3,14 @@
 import asyncio
 
 from workbench.chat.chat_event import ChatEvent, KIND_TEXT
+from workbench.chat.session_event_log import SequencedEvent, SessionEventLog
 from workbench.chat.turn_book import TurnBook
 from workbench.chat.turn_event_log import TurnEventLog
 
 
 async def test_begin_marks_running_and_end_clears_state() -> None:
     book = TurnBook()
-    log = TurnEventLog()
+    log = TurnEventLog(SessionEventLog())
     pump = asyncio.create_task(asyncio.sleep(0))
     book.begin("coder", log, pump)
     assert book.is_running("coder")
@@ -31,9 +32,9 @@ def test_unknown_name_reads_empty() -> None:
     assert book.dequeue("coder") is None
 
 
-async def test_offer_appends_to_running_log_and_ignores_unknown_name() -> None:
+async def test_offer_appends_to_running_turn_and_other_chats_session() -> None:
     book = TurnBook()
-    log = TurnEventLog()
+    log = TurnEventLog(book.session_log("coder"))
     pump = asyncio.create_task(asyncio.sleep(0))
     book.begin("coder", log, pump)
     event = ChatEvent(kind=KIND_TEXT, text="hi")
@@ -41,8 +42,22 @@ async def test_offer_appends_to_running_log_and_ignores_unknown_name() -> None:
     assert log.events() == (event,)
     book.offer("ghost", event)
     assert log.events() == (event,)
+    assert book.session_log("ghost").after(0) == (
+        SequencedEvent(seq=1, event=event),
+    )
     book.end("coder")
     await pump
+
+
+async def test_offer_without_turn_lands_in_session_log_and_forget_drops_it() -> None:
+    book = TurnBook()
+    session = book.session_log("coder")
+    event = ChatEvent(kind=KIND_TEXT, text="orphan")
+    book.offer("coder", event)
+    assert session.after(0) == (SequencedEvent(seq=1, event=event),)
+    assert book.session_log("coder") is session
+    book.forget("coder")
+    assert book.session_log("coder") is not session
 
 
 def test_take_holds_pops_remaining_holds_once() -> None:

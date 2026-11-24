@@ -21,6 +21,7 @@ from workbench.claude.claude_session_holder import ClaudeSessionHolder
 from workbench.claude.cli_pid_file import CliPidFile
 from workbench.chat.session_id_store import SessionIdStore
 from workbench.chat.turn_book import TurnBook
+from workbench.chat.session_event_log import SessionEventLog
 from workbench.chat.turn_event_log import TurnEventLog
 
 NAME = "coder"
@@ -112,7 +113,7 @@ def make_holder(
 
 def begin_turn(book: TurnBook, name: str) -> TurnEventLog:
     """Open a turn so book.offer has a log to append to, as the backend does."""
-    log = TurnEventLog()
+    log = TurnEventLog(book.session_log(name))
     pump = asyncio.create_task(asyncio.sleep(0))
     book.begin(name, log, pump)
     return log
