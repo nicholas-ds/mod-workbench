@@ -1,0 +1,114 @@
+"""WorkerDispatch with a fake HTTP client and a fake clock."""
+
+import asyncio
+
+from opencode_fakes import FakeClient, Poll, assistant_msg, idle_msg
+from workbench.chat.pending_permission_store import PendingPermissionStore
+from workbench.chat.permission_card_builder import PermissionCardBuilder
+from workbench.opencode.worker_dispatch import FAILED, FINISHED, STALLED, WorkerDispatch
+from workbench.opencode.worker_read_only_rule import WorkerReadOnlyRule
+
+BASE = idle_msg("m0")
+
+
+class Harness:
+    def __init__(self, polls: list[Poll]) -> None:
+        self.client = FakeClient(polls)
+        self.events: list = []
+        self.notes: list[tuple[str, str]] = []
+        self.time = 0.0
+        self.permissions = PendingPermissionStore()
+        self.dispatch = WorkerDispatch(
+            self._client, self.permissions, PermissionCardBuilder(), WorkerReadOnlyRule(),
+            lambda chat, event: self.events.append((chat, event)), self._notify,
+            lambda: self.time, self._sleep,
+        )
+
+    async def _client(self):
+        return self.client
+
+    async def _notify(self, chat: str, text: str) -> None:
+        self.notes.append((chat, text))
+
+    async def _sleep(self, seconds: float) -> None:
+        self.time += seconds
+        await asyncio.sleep(0)
+
+
+def request(action: str, resource: str) -> dict:
+    return {"id": "r1", "sessionID": "s-new", "action": action, "resources": [resource]}
+
+
+def test_turn_completes_and_notifies() -> None:
+    async def run() -> Harness:
+        done = [idle_msg("m2"), assistant_msg("all done", "m1")]
+        h = Harness([Poll(False, [BASE]), Poll(True, [BASE]), Poll(False, done)])
+        await h.dispatch.send("s-new", "chat-a", "go")
+        await h.dispatch.wait("s-new")
+        return h
+
+    h = asyncio.run(run())
+    assert h.client.prompts == ["go"]
+    assert h.dispatch.state_of("s-new").status == FINISHED
+    assert h.notes == [("chat-a", "[GLM worker s-new] finished: all done")]
+
+
+def test_read_only_request_is_auto_approved() -> None:
+    async def run() -> Harness:
+        polls = [Poll(False, [BASE]), Poll(True, [BASE], [request("read", "E:/repos/mods/x/a.py")]),
+                 Poll(False, [idle_msg("m2")])]
+        h = Harness(polls)
+        await h.dispatch.send("s-new", "chat-a", "go")
+        await h.dispatch.wait("s-new")
+        return h
+
+    h = asyncio.run(run())
+    assert h.client.answers == [("s-new", "r1", True)]
+    assert h.events == []
+
+
+def test_write_request_becomes_card_without_blocking() -> None:
+    async def run() -> Harness:
+        polls = [Poll(False, [BASE]), Poll(True, [BASE], [request("write", "E:/repos/mods/x.txt")]),
+                 Poll(False, [idle_msg("m2")])]
+        h = Harness(polls)
+        await h.dispatch.send("s-new", "chat-a", "go")
+        await h.dispatch.wait("s-new")
+        assert h.client.answers == []
+        hold_id = h.permissions.open_ids()[0]
+        h.permissions.answer(hold_id, True)
+        await asyncio.sleep(0.01)
+        return h
+
+    h = asyncio.run(run())
+    assert h.events[0][0] == "chat-a" and h.events[0][1].kind == "permission"
+    assert h.client.answers == [("s-new", "r1", True)]
+    assert h.events[1][1].kind == "permission-settled"
+
+
+def test_stall_after_five_minutes_notifies() -> None:
+    async def run() -> Harness:
+        h = Harness([Poll(False, [BASE]), Poll(True, [BASE])])
+        await h.dispatch.send("s-new", "chat-a", "go")
+        await h.dispatch.wait("s-new")
+        return h
+
+    h = asyncio.run(run())
+    assert h.dispatch.state_of("s-new").status == STALLED
+    assert h.time >= 300
+    assert h.notes[0][0] == "chat-a"
+
+
+def test_http_error_reports_failed() -> None:
+    async def run() -> Harness:
+        h = Harness([Poll(False, [BASE])])
+        await h.dispatch.send("s-new", "chat-a", "go")
+
+        async def broken(session_id: str) -> list:
+            raise OSError("down")
+
+        h.client.messages = broken
+        await h.dispatch.wait("s-new")
+        return h
+
+    assert asyncio.run(run()).dispatch.state_of("s-new").status == FAILED
