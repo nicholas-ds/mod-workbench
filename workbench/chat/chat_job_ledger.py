@@ -25,6 +25,19 @@ class ChatJobLedger:
         jobs = self._store.load(job.chat)
         self._store.save(job.chat, self._book.add(jobs, job))
 
+    def start(self, job: ChatJob) -> None:
+        """Add the row only when the chat has no row with that job id."""
+        jobs = self._store.load(job.chat)
+        if all(row.job_id != job.job_id for row in jobs):
+            self._store.save(job.chat, self._book.add(jobs, job))
+
+    def settle(self, chat: str, job_id: str, state: str, result: str) -> None:
+        """Give the row a final state. An unknown job id changes nothing."""
+        jobs = self._store.load(chat)
+        settled = self._book.settle(jobs, job_id, state, result, self._clock_ms())
+        if settled != jobs:
+            self._store.save(chat, settled)
+
     def list_running(self, chat: str) -> tuple[ChatJob, ...]:
         return self._book.running(self._store.load(chat))
 

@@ -86,7 +86,7 @@ def test_write_request_becomes_card_without_blocking() -> None:
     assert h.events[1][1].kind == "permission-settled"
 
 
-def test_stall_after_five_minutes_notifies() -> None:
+def test_stall_after_two_minutes_notifies() -> None:
     async def run() -> Harness:
         h = Harness([Poll(False, [BASE]), Poll(True, [BASE])])
         await h.dispatch.send("s-new", "chat-a", "go")
@@ -95,7 +95,7 @@ def test_stall_after_five_minutes_notifies() -> None:
 
     h = asyncio.run(run())
     assert h.dispatch.state_of("s-new").status == STALLED
-    assert h.time >= 300
+    assert 120 <= h.time < 300
     assert h.notes[0][0] == "chat-a"
 
 

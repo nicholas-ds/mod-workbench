@@ -21,6 +21,16 @@ export class ChatTranscripts {
     this._notify(name);
   }
 
+  // Replaces the first item that `find` accepts with `build(existing)`, or appends a new one.
+  upsert(name, find, build) {
+    const items = this._itemsFor(name);
+    const index = items.findIndex(find);
+    const item = this._normalize(build(index === -1 ? null : items[index]));
+    if (index === -1) items.push(item);
+    else items[index] = item;
+    this._notify(name);
+  }
+
   // Replaces the whole transcript for one name with a single notification.
   replaceAll(name, items) {
     this._items.set(name, items.map((item) => this._normalize(item)));
@@ -77,6 +87,9 @@ export class ChatTranscripts {
       text: item.text ?? DEFAULT_TEXT,
       detail: item.detail ?? DEFAULT_DETAIL,
       settled: item.settled ?? DEFAULT_SETTLED,
+      key: item.key ?? "",
+      toolUseId: item.toolUseId ?? "",
+      lines: item.lines ?? [],
     };
   }
 

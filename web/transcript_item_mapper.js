@@ -1,10 +1,12 @@
 // Maps chat stream events to transcript items. Events that draw nothing map to null.
 
+import { JobTranscript } from "./job_transcript.js";
+
 const IGNORED_KINDS = ["result"];
 
 export class TranscriptItemMapper {
   item(event) {
-    if (!event || IGNORED_KINDS.includes(event.kind)) return null;
+    if (!event || IGNORED_KINDS.includes(event.kind) || JobTranscript.isJobEvent(event)) return null;
     switch (event.kind) {
       case "user": return { kind: "user", text: event.text };
       case "text": return { kind: "text", text: event.text };

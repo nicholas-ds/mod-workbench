@@ -4,7 +4,6 @@ from workbench.chat.chat_job import (
     KIND_CLAUDE_AGENT,
     KIND_GLM_SESSION,
     STATE_FINISHED,
-    STATE_LOST,
     STATE_RUNNING,
     STATE_STOPPED,
     ChatJob,
@@ -56,18 +55,13 @@ def test_finish_with_unknown_id_leaves_jobs_unchanged() -> None:
     assert book.finish(jobs, "ghost", "nope", 500) == jobs
 
 
-def test_stop_claude_jobs_only_hits_running_claude_rows() -> None:
+def test_settle_sets_given_state_and_leaves_other_rows() -> None:
     book = ChatJobBook()
-    claude = job("j1")
     glm = job("j2", kind=KIND_GLM_SESSION)
-    finished = job("j3", state=STATE_FINISHED, result="ok")
-    lost = job("j4", state=STATE_LOST)
-    jobs = book.stop_claude_jobs((claude, glm, finished, lost), 700)
+    jobs = book.settle((job("j1"), glm), "j1", STATE_STOPPED, "", 700)
     assert jobs[0].state == STATE_STOPPED
     assert jobs[0].updated_ms == 700
     assert jobs[1] == glm
-    assert jobs[2] == finished
-    assert jobs[3] == lost
 
 
 def test_running_returns_only_running_rows_in_order() -> None:

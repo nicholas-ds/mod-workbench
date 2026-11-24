@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from workbench.chat.chat_command import COMMAND_PROMPT, ChatCommand
-from workbench.chat.chat_event import KIND_ERROR, KIND_TEXT, ChatEvent
+from workbench.chat.chat_event import KIND_ERROR, KIND_NOTICE, KIND_TEXT, ChatEvent
 from workbench.claude.claude_chat_backend import ClaudeChatBackend
 from workbench.chat.session_id_store import SessionIdStore
 
@@ -33,8 +33,19 @@ async def test_reader_end_mid_turn_logs_an_error() -> None:
     stream = runner.run("coder", ChatCommand(COMMAND_PROMPT, "hello"))
     assert await stream.__anext__() == ChatEvent(KIND_TEXT, "hi")
     await factory.clients[0].disconnect()
+    assert await stream.__anext__() == ChatEvent(KIND_NOTICE, "Session closed.")
     error = await stream.__anext__()
     assert error == ChatEvent(
         KIND_ERROR, "The Claude session ended before the turn finished.")
     assert tuple([event async for event in stream]) == ()
     assert not runner.is_running("coder")
+
+
+async def test_loading_slash_commands_never_closes_the_session() -> None:
+    runner, factory = make_runner(SessionIdStore(None), (make_result("s1"),))
+    await runner.commands("coder")
+    await runner.commands("coder")
+    client = factory.clients[0]
+    assert "disconnect" not in client.calls
+    assert factory.clients == [client]
+    await runner.close()

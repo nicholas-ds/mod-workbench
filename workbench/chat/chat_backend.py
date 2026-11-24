@@ -85,6 +85,9 @@ class ChatBackend(ABC):
         """Follow the chat's whole session log; gaps between turns are fine."""
         return self._book.session_log(name).follow(after)
 
+    def session_last_seq(self, name: str) -> int:
+        return self._book.session_log(name).last_seq()
+
     def is_running(self, name: str) -> bool:
         return self._book.is_running(name)
 

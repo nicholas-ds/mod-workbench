@@ -92,7 +92,8 @@ async def test_clear_drops_a_queued_text() -> None:
     assert notice == (ChatEvent(KIND_NOTICE, "Chat cleared."),)
     release.set()
     error = ChatEvent(KIND_ERROR, "The Claude session ended before the turn finished.")
-    assert tuple([event async for event in stream]) == (error,)
+    closed = ChatEvent(KIND_NOTICE, "Session closed.")
+    assert tuple([event async for event in stream]) == (closed, error)
     assert not runner.is_running("coder")
     assert len(factory.clients) == 1
     assert factory.clients[0].calls == [

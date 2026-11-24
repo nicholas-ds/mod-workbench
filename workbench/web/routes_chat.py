@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from workbench.chat.chat_backend_resolver import ChatBackendResolver
 from workbench.chat.chat_command import ChatCommand, SlashCommandParser
 from workbench.chat.chat_event import ChatEvent
+from workbench.chat.session_event_log import SequencedEvent
 from workbench.chat.orchestrator_directory import OrchestratorDirectory
 from workbench.chat.pending_permission_store import PendingPermissionStore
 from workbench.chat.thread_registry import ChatThread, ThreadRegistry
@@ -22,7 +23,8 @@ UNKNOWN_BACKEND = "Unknown backend."
 
 
 class ChatRoutes:
-    """POST a chat turn as SSE events, GET the stream of the running turn,
+    """POST a chat turn as SSE events, GET the follow of the running turn,
+    GET the sequenced session stream (never ends, resumes with ?after=seq),
     POST stop, POST a permission answer, GET the saved history, the listed
     sessions, the current session, the slash commands and the backend list,
     POST a resume and a backend flip.
@@ -43,7 +45,9 @@ class ChatRoutes:
         self.routes.add_api_route("/api/chat/backends", self.backends, methods=["GET"])
         self.routes.add_api_route("/api/chat/{name}", self.chat, methods=["POST"])
         self.routes.add_api_route(
-            "/api/chat/{name}/stream", self.follow, methods=["GET"])
+            "/api/chat/{name}/follow", self.follow, methods=["GET"])
+        self.routes.add_api_route(
+            "/api/chat/{name}/stream", self.stream, methods=["GET"])
         self.routes.add_api_route(
             "/api/chat/{name}/history", self.load_history, methods=["GET"])
         self.routes.add_api_route(
@@ -83,6 +87,14 @@ class ChatRoutes:
         backend = self._resolver.backend_of(name)
         return StreamingResponse(
             self._sse(backend.follow(name)), media_type="text/event-stream")
+
+    async def stream(self, name: str, after: int | None = None) -> StreamingResponse:
+        self._require_known(name)
+        backend = self._resolver.backend_of(name)
+        start = backend.session_last_seq(name) if after is None else after
+        return StreamingResponse(
+            self._sequenced_sse(backend.follow_session(name, start), start),
+            media_type="text/event-stream")
 
     async def load_history(self, name: str) -> dict[str, list[dict[str, object]]]:
         self._require_known(name)
@@ -151,6 +163,14 @@ class ChatRoutes:
         async def stream() -> AsyncIterator[str]:
             async for event in events:
                 yield self._sse_line(event)
+        return stream()
+
+    def _sequenced_sse(self, events: AsyncIterator[SequencedEvent],
+                       start: int) -> AsyncIterator[str]:
+        async def stream() -> AsyncIterator[str]:
+            yield f"id: {start}\n\n"
+            async for item in events:
+                yield f"id: {item.seq}\n" + self._sse_line(item.event)
         return stream()
 
     def _sse_line(self, event: ChatEvent) -> str:

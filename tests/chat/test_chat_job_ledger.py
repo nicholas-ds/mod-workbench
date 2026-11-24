@@ -42,3 +42,20 @@ def test_leftover_running_rows_become_stopped_on_connect(tmp_path: Path) -> None
     store.save("chat-a", (job("j1"),))
     assert ledger.stop_leftover_on_connect("chat-a") == 1
     assert store.load("chat-a")[0].state == STATE_STOPPED
+
+
+def test_start_keeps_the_existing_row_of_the_same_id(tmp_path: Path) -> None:
+    ledger, store = make(tmp_path)
+    ledger.start(job("j1"))
+    ledger.settle("chat-a", "j1", STATE_FINISHED, "ok")
+    ledger.start(job("j1"))
+    assert store.load("chat-a")[0].state == STATE_FINISHED
+
+
+def test_settle_sets_state_and_result_and_ignores_unknown_id(tmp_path: Path) -> None:
+    ledger, store = make(tmp_path)
+    ledger.start(job("j1"))
+    ledger.settle("chat-a", "ghost", STATE_STOPPED, "")
+    ledger.settle("chat-a", "j1", STATE_STOPPED, "killed")
+    row = store.load("chat-a")[0]
+    assert (row.state, row.result, row.updated_ms) == (STATE_STOPPED, "killed", 99)

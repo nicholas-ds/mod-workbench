@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from workbench.chat.chat_job import KIND_CLAUDE_AGENT, STATE_FINISHED, STATE_RUNNING, STATE_STOPPED, ChatJob
+from workbench.chat.chat_job import STATE_FINISHED, STATE_RUNNING, STATE_STOPPED, ChatJob
 
 _HEADER = "Background jobs of this chat:"
 
@@ -26,18 +26,15 @@ class ChatJobBook:
         self, jobs: tuple[ChatJob, ...], job_id: str, result: str, now_ms: int
     ) -> tuple[ChatJob, ...]:
         """Mark the job finished with its result; an unknown id leaves all rows unchanged."""
-        return tuple(
-            replace(row, state=STATE_FINISHED, result=result, updated_ms=now_ms)
-            if row.job_id == job_id
-            else row
-            for row in jobs
-        )
+        return self.settle(jobs, job_id, STATE_FINISHED, result, now_ms)
 
-    def stop_claude_jobs(self, jobs: tuple[ChatJob, ...], now_ms: int) -> tuple[ChatJob, ...]:
-        """Stop running claude_agent jobs; every other row keeps its state."""
+    def settle(
+        self, jobs: tuple[ChatJob, ...], job_id: str, state: str, result: str, now_ms: int
+    ) -> tuple[ChatJob, ...]:
+        """Give the job a new state and result; an unknown id leaves all rows unchanged."""
         return tuple(
-            replace(row, state=STATE_STOPPED, updated_ms=now_ms)
-            if row.kind == KIND_CLAUDE_AGENT and row.state == STATE_RUNNING
+            replace(row, state=state, result=result, updated_ms=now_ms)
+            if row.job_id == job_id
             else row
             for row in jobs
         )

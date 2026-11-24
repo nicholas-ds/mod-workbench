@@ -12,7 +12,7 @@ def test_get_stream_returns_running_turn_events_as_sse(tmp_path: Path) -> None:
               ChatEvent(kind="result", text="done"))
     client, fakes, _ = make_chat_client(tmp_path)
     fakes["claude"].follow_events = events
-    response = client.get("/api/chat/main/stream")
+    response = client.get("/api/chat/main/follow")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     assert sse_events(response.text) == [
@@ -24,21 +24,21 @@ def test_get_stream_returns_running_turn_events_as_sse(tmp_path: Path) -> None:
 
 def test_get_stream_for_unknown_name_answers_404(tmp_path: Path) -> None:
     client, fakes, _ = make_chat_client(tmp_path)
-    response = client.get("/api/chat/missing/stream")
+    response = client.get("/api/chat/missing/follow")
     assert response.status_code == 404
     assert fakes["claude"].follow_calls == []
 
 
 def test_get_stream_with_no_running_turn_is_empty_200(tmp_path: Path) -> None:
     client, _, _ = make_chat_client(tmp_path)
-    response = client.get("/api/chat/main/stream")
+    response = client.get("/api/chat/main/follow")
     assert response.status_code == 200
     assert response.text == ""
 
 
 def test_get_stream_follows_the_flipped_backend(tmp_path: Path) -> None:
     client, fakes, _ = make_chat_client(tmp_path, {"main": "opencode"})
-    response = client.get("/api/chat/main/stream")
+    response = client.get("/api/chat/main/follow")
     assert response.status_code == 200
     assert fakes["opencode"].follow_calls == ["main"]
     assert fakes["claude"].follow_calls == []

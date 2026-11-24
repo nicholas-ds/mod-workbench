@@ -2,25 +2,29 @@
 
 The holder owns the session lifecycle of a chat: open, send, idle close, and
 explicit close for /clear and restart. Stream messages are translated and
-offered to the shared TurnBook; a ResultMessage hands the session id and the
-context percent to the on_result hook, then arms the idle timer. The idle
-close waits while background jobs of the chat are still running.
+offered to the shared TurnBook; job events also reach the job ledger. A
+ResultMessage hands the session id and the context percent to the on_result
+hook, then arms the idle watcher. Every close goes through SessionClosePolicy,
+which stops running jobs, and its notice joins the chat's session log.
 """
 
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
 from claude_agent_sdk import CanUseTool, ResultMessage
 
-from workbench.chat.chat_job_book import ChatJobBook
-from workbench.chat.chat_job_store import ChatJobStore
-from workbench.claude.claude_job_recorder import ClaudeJobRecorder
+from workbench.chat.chat_activity import ChatActivityReader
+from workbench.chat.chat_event import KIND_NOTICE, ChatEvent
+from workbench.chat.chat_job_ledger import ChatJobLedger
+from workbench.claude.claude_job_event_recorder import ClaudeJobEventRecorder
 from workbench.claude.claude_sdk_translator import ClaudeSdkTranslator
 from workbench.claude.claude_turn_tracker import ClaudeTurnTracker, TurnMarker, TurnTrackerState
 from workbench.claude.cli_pid_file import CliPidFile
+from workbench.claude.session_close_policy import SessionClosePolicy
 from workbench.chat.session_id_store import SessionIdStore
 from workbench.chat.turn_book import TurnBook
 
@@ -37,20 +41,20 @@ class ClaudeSessionHolder:
         session_store: SessionIdStore,
         translator: ClaudeSdkTranslator,
         book: TurnBook,
-        job_book: ChatJobBook,
-        job_store: ChatJobStore,
-        job_recorder: ClaudeJobRecorder,
+        ledger: ChatJobLedger,
+        activity_reader: ChatActivityReader,
+        job_recorder: ClaudeJobEventRecorder,
         pid_file: CliPidFile,
         on_result: Callable[[str, ResultMessage], Awaitable[None]],
         idle_seconds: float = 300.0,
         on_turn_marker: Callable[[str, TurnMarker], None] = lambda name, marker: None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._client_factory = client_factory
         self._session_store = session_store
         self._translator = translator
         self._book = book
-        self._job_book = job_book
-        self._job_store = job_store
+        self._ledger = ledger
         self._job_recorder = job_recorder
         self._pid_file = pid_file
         self._on_result = on_result
@@ -59,6 +63,8 @@ class ClaudeSessionHolder:
         self._turn_tracker = ClaudeTurnTracker()
         self._turn_states: dict[str, TurnTrackerState] = {}
         self._clients: dict[str, ChatClient] = {}
+        self._policy = SessionClosePolicy(
+            self._disconnect, ledger, activity_reader, clock, idle_seconds)
         self._timers: dict[str, asyncio.Task[None]] = {}
         self._readers: dict[str, asyncio.Task[None]] = {}
         self._failures: dict[str, str] = {}
@@ -82,7 +88,13 @@ class ClaudeSessionHolder:
         await client.query(prompt)
 
     async def close(self, name: str) -> None:
-        """Drop the timer, reader, client and pid file of one chat; safe to call twice."""
+        """Close the chat through the policy and log its notice; safe to call twice."""
+        if name not in self._clients:
+            return
+        notice = await self._policy.close(name)
+        self._book.offer(name, ChatEvent(KIND_NOTICE, notice))
+
+    async def _disconnect(self, name: str) -> None:
         self._cancel_timer(name)
         self._cancel_reader(name)
         self._turn_states.pop(name, None)
@@ -100,11 +112,6 @@ class ClaudeSessionHolder:
         for name in list(self._clients):
             await self.close(name)
 
-    async def close_unless_busy(self, name: str) -> None:
-        """Close the chat when no background job of it is running."""
-        if not self._has_running_jobs(name):
-            await self.close(name)
-
     def failure_of(self, name: str) -> str:
         """The reason the reader of the chat died, empty when it did not fail."""
         return self._failures.get(name, "")
@@ -116,12 +123,14 @@ class ClaudeSessionHolder:
         return self._pid_file.load(name)
 
     async def _connect_client(self, name: str, permission_callback: CanUseTool) -> ChatClient:
+        self._ledger.stop_leftover_on_connect(name)
         client = self._client_factory(name, self._session_store.load(name), permission_callback)
         await client.connect()
         self._clients[name] = client
         self._save_cli_pid(name, client)
         self._failures.pop(name, None)
         self._start_reader(name, client)
+        self._start_timer(name)
         return client
 
     def _start_reader(self, name: str, client: ChatClient) -> None:
@@ -132,7 +141,6 @@ class ClaudeSessionHolder:
     async def _read(self, name: str, client: ChatClient) -> None:
         try:
             async for message in client.receive_messages():
-                self._record_jobs(name, message)
                 self._offer_events(name, message)
                 if isinstance(message, ResultMessage):
                     await self._on_result(name, message)
@@ -152,29 +160,23 @@ class ClaudeSessionHolder:
         for marker in advance.markers:
             self._on_turn_marker(name, marker)
 
-    def _record_jobs(self, name: str, message: object) -> None:
-        jobs = self._job_store.load(name)
-        updated = self._job_recorder.record(name, message, jobs)
-        if updated != jobs:
-            self._job_store.save(name, updated)
-
     def _offer_events(self, name: str, message: object) -> None:
         for event in self._translator.translate(message):
+            self._job_recorder.record(name, event)
             self._book.offer(name, event)
 
     def _start_timer(self, name: str) -> None:
         self._cancel_timer(name)
+        self._policy.reset_idle(name)
         self._timers[name] = asyncio.create_task(self._close_when_idle(name))
 
     async def _close_when_idle(self, name: str) -> None:
         while True:
-            await asyncio.sleep(self._idle_seconds)
-            if not self._has_running_jobs(name):
-                break
-        await self.close(name)
-
-    def _has_running_jobs(self, name: str) -> bool:
-        return bool(self._job_book.running(self._job_store.load(name)))
+            await asyncio.sleep(min(self._idle_seconds / 2, 5.0))
+            notice = await self._policy.close_if_idle(name)
+            if notice is not None:
+                self._book.offer(name, ChatEvent(KIND_NOTICE, notice))
+                return
 
     def _cancel_timer(self, name: str) -> None:
         timer = self._timers.pop(name, None)

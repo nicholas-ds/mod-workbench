@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from workbench.chat.chat_activity import ChatActivityReader
 from workbench.chat.chat_job_ledger import ChatJobLedger
@@ -13,7 +13,7 @@ class SessionClosePolicy:
 
     def __init__(
         self,
-        closer: Callable[[str], None],
+        closer: Callable[[str], Awaitable[None]],
         ledger: ChatJobLedger,
         activity_reader: ChatActivityReader,
         clock: Callable[[], float],
@@ -26,14 +26,14 @@ class SessionClosePolicy:
         self._idle_seconds = idle_seconds
         self._idle_since: dict[str, float] = {}
 
-    def close(self, chat: str) -> str:
+    async def close(self, chat: str) -> str:
         """Explicit close (clear, resume, shutdown, error). Return the notice text."""
         stopped = self._ledger.stop_running(chat)
         self._idle_since.pop(chat, None)
-        self._closer(chat)
+        await self._closer(chat)
         return self._notice(stopped)
 
-    def close_if_idle(self, chat: str) -> str | None:
+    async def close_if_idle(self, chat: str) -> str | None:
         """Close when the chat has been idle for idle_seconds. Return the notice, or None."""
         if not self._activity_reader.read(chat).is_idle:
             self._idle_since.pop(chat, None)
@@ -42,7 +42,11 @@ class SessionClosePolicy:
         idle_since = self._idle_since.setdefault(chat, now)
         if now - idle_since < self._idle_seconds:
             return None
-        return self.close(chat)
+        return await self.close(chat)
+
+    def reset_idle(self, chat: str) -> None:
+        """Forget when the chat went idle, so the next idle period starts fresh."""
+        self._idle_since.pop(chat, None)
 
     def _notice(self, stopped: int) -> str:
         if not stopped:

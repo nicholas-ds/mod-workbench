@@ -10,6 +10,7 @@ the Claude SDK I/O: interrupt and the read views.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator, Callable
 from typing import Protocol
 
@@ -25,10 +26,12 @@ from claude_agent_sdk import (
 from workbench.chat.chat_backend import BackendTraits, ChatBackend, SessionView
 from workbench.chat.chat_event import ChatEvent
 from workbench.chat.chat_history_loader import ChatHistoryLoader
+from workbench.chat.chat_activity import ChatActivityReader
 from workbench.chat.chat_job_book import ChatJobBook
+from workbench.chat.chat_job_ledger import ChatJobLedger
 from workbench.chat.chat_job_store import ChatJobStore
 from workbench.claude.author_turn_gate import AuthorTurnGate
-from workbench.claude.claude_job_recorder import ClaudeJobRecorder
+from workbench.claude.claude_job_event_recorder import ClaudeJobEventRecorder
 from workbench.claude.claude_sdk_translator import ClaudeSdkTranslator
 from workbench.claude.claude_session_holder import ClaudeSessionHolder
 from workbench.claude.cli_pid_file import CliPidFile
@@ -40,6 +43,10 @@ from workbench.chat.session_summary import SessionSummary
 from workbench.chat.slash_command_lister import SlashCommandInfo, SlashCommandLister
 from workbench.chat.turn_book import TurnBook
 from workbench.chat.turn_event_log import TurnEventLog
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
 
 
 class ChatClient(Protocol):
@@ -72,7 +79,8 @@ class ClaudeChatBackend(ChatBackend):
         timeout_seconds: float = 600.0,
         on_permission_wait: Callable[[str, str], None] = lambda name, tool_name: None,
         alert_after_seconds: float = 30.0,
-        job_store: ChatJobStore | None = None,
+        job_ledger: ChatJobLedger | None = None,
+        activity_reader: ChatActivityReader | None = None,
         pid_file: CliPidFile | None = None,
         idle_seconds: float = 300.0,
     ) -> None:
@@ -86,10 +94,12 @@ class ClaudeChatBackend(ChatBackend):
         self._slash_lister = slash_lister
         self._session_lister = session_lister
         self._turn_gate = AuthorTurnGate()
-        job_book = ChatJobBook()
+        ledger = job_ledger or ChatJobLedger(
+            ChatJobBook(), ChatJobStore(None), _now_ms)
         self._holder = ClaudeSessionHolder(
-            client_factory, store, translator, book, job_book,
-            job_store or ChatJobStore(None), ClaudeJobRecorder(job_book),
+            client_factory, store, translator, book, ledger,
+            activity_reader or ChatActivityReader.from_book(book, ledger),
+            ClaudeJobEventRecorder(ledger, _now_ms),
             pid_file or CliPidFile(None), self._finish_result, idle_seconds,
             self._turn_gate.settle,
         )
@@ -146,12 +156,9 @@ class ClaudeChatBackend(ChatBackend):
         return True
 
     async def server_info(self, name: str) -> dict[str, object] | None:
-        """Return the server init info. An idle client is dropped again so terminal turns stay visible."""
+        """Return the server init info. Loading it never closes the session."""
         client = await self._holder.open(name, self._permission_callback(name))
-        info = await client.get_server_info()
-        if not self._book.is_running(name):
-            await self._holder.close_unless_busy(name)
-        return info
+        return await client.get_server_info()
 
     async def _turn(
         self, name: str, prompt: str, log: TurnEventLog, handoff: str

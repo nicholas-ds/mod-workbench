@@ -23,8 +23,8 @@ from runner_fakes import make_assistant, make_result
 
 import pytest
 
-from workbench.chat.chat_event import ChatEvent, KIND_RESULT, KIND_TEXT
-from workbench.chat.chat_job import STATE_FINISHED, STATE_RUNNING
+from workbench.chat.chat_event import ChatEvent, KIND_NOTICE, KIND_RESULT, KIND_TEXT
+from workbench.chat.chat_job import STATE_FINISHED, STATE_RUNNING, STATE_STOPPED
 from workbench.chat.chat_job_book import ChatJobBook
 
 
@@ -72,8 +72,8 @@ async def test_result_without_running_job_closes_after_idle(tmp_path: Path) -> N
 
 async def test_running_job_keeps_chat_open_until_finished(tmp_path: Path) -> None:
     holder, _factory, recorder, job_store, _book = make_holder(tmp_path)
-    job_store.save(NAME, running_job())
     client = await holder.open(NAME, unused_permission)
+    job_store.save(NAME, running_job())
     client.feed(make_result("s1"))
     assert await wait_for(lambda: bool(recorder.results))
     await asyncio.sleep(IDLE * 5)
@@ -152,16 +152,24 @@ async def test_idle_close_completes_a_disconnect_that_awaits(tmp_path: Path) -> 
     assert holder.pid_of(NAME) is None
 
 
-async def test_close_unless_busy_keeps_chat_with_running_job(tmp_path: Path) -> None:
-    holder, _factory, _recorder, jobs, _book = make_holder(tmp_path)
+async def test_close_stops_running_jobs_and_logs_the_notice(tmp_path: Path) -> None:
+    holder, _factory, _recorder, jobs, book = make_holder(tmp_path)
     await holder.open(NAME, unused_permission)
     jobs.save(NAME, running_job())
-    await holder.close_unless_busy(NAME)
-    assert holder.client_of(NAME) is not None
-    jobs.save(NAME, ())
-    await holder.close_unless_busy(NAME)
-    assert holder.client_of(NAME) is None
-    assert holder.reader_of(NAME) is None
+    await holder.close(NAME)
+    assert jobs.load(NAME)[0].state == STATE_STOPPED
+    notices = [item.event for item in book.session_log(NAME).after(0)]
+    assert notices == [ChatEvent(KIND_NOTICE, "Session closed. 1 agent stopped.")]
+    await holder.close(NAME)
+    assert len(book.session_log(NAME).after(0)) == 1
+
+
+async def test_leftover_running_rows_are_stopped_when_a_session_connects(tmp_path: Path) -> None:
+    holder, _factory, _recorder, jobs, _book = make_holder(tmp_path)
+    jobs.save(NAME, running_job())
+    await holder.open(NAME, unused_permission)
+    assert jobs.load(NAME)[0].state == STATE_STOPPED
+    await holder.close(NAME)
 
 
 async def test_task_started_from_stream_keeps_client_open_past_idle(tmp_path: Path) -> None:

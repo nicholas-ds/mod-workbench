@@ -9,6 +9,7 @@ started lazily by its client factory, never here.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,10 @@ from workbench.boards.alerts import PermissionWaitAlert, ToastNotifier, ToastSou
 from workbench.chat.chat_backend_resolver import ChatBackendResolver
 from workbench.chat.chat_backend_store import ChatBackendStore
 from workbench.chat.chat_history_loader import ChatHistoryLoader
+from workbench.chat.chat_activity import ChatActivityReader
+from workbench.chat.chat_job_book import ChatJobBook
+from workbench.chat.chat_job_ledger import ChatJobLedger
+from workbench.chat.chat_job_store import ChatJobStore
 from workbench.claude.claude_chat_backend import ClaudeChatBackend
 from workbench.claude.claude_sdk_translator import ClaudeSdkTranslator
 from workbench.chat.handoff_composer import HandoffComposer
@@ -61,7 +66,8 @@ class ChatAssembly:
         session_ids = SessionIdStore(status_root / "session_ids.json")
         history_loader = self._claude_history(session_ids, directory)
         claude = self._claude_backend(
-            session_ids, directory, history_loader, permissions, cards)
+            session_ids, directory, history_loader, permissions, cards,
+            ChatJobStore(status_root / "chat_jobs"))
         opencode = self._opencode_backend(
             directory, work_root, status_root, permissions, cards)
         threads = ThreadRegistry(status_root / "chat_threads.json")
@@ -87,10 +93,13 @@ class ChatAssembly:
     def _claude_backend(
         self, session_ids: SessionIdStore, directory: OrchestratorDirectory,
         history_loader: ChatHistoryLoader, permissions: PendingPermissionStore,
-        cards: PermissionCardBuilder,
+        cards: PermissionCardBuilder, job_store: ChatJobStore,
     ) -> ClaudeChatBackend:
+        book = TurnBook()
+        ledger = ChatJobLedger(
+            ChatJobBook(), job_store, lambda: int(time.time() * 1000))
         return ClaudeChatBackend(
-            TurnBook(),
+            book,
             SdkClientFactory(directory).create,
             session_ids,
             ClaudeSdkTranslator(),
@@ -101,6 +110,8 @@ class ChatAssembly:
             SessionHistoryLister(),
             on_permission_wait=PermissionWaitAlert(
                 ToastNotifier(ToastSourceDetector().detect())).notify,
+            job_ledger=ledger,
+            activity_reader=ChatActivityReader.from_book(book, ledger),
         )
 
     def _opencode_backend(

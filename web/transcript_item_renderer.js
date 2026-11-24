@@ -89,8 +89,20 @@ export class TranscriptItemRenderer {
     if (item.kind === "permission") return this._permissionNode(item, name);
     if (item.kind === "thinking") return DomBuilder.el("span", this._classes.chip, THINKING_TEXT);
     if (item.kind === "tool") return DomBuilder.el("span", this._classes.chip, this._toolLabel(item));
+    if (item.kind === "job") return this._jobNode(item);
     if (item.kind === "error") return DomBuilder.el("div", this._classes.error, item.text);
     return DomBuilder.el("div", this._classes.notice, item.text);
+  }
+
+  // A job is one chip line; its own output folds under it, closed by default.
+  _jobNode(item) {
+    if (item.lines.length === 0) return DomBuilder.el("span", this._classes.chip, item.text);
+    const folded = DomBuilder.el("details", "chat-job");
+    folded.appendChild(DomBuilder.el("summary", this._classes.chip, item.text));
+    const lines = DomBuilder.el("div", "chat-job-lines");
+    for (const line of item.lines) lines.appendChild(DomBuilder.el("div", "chat-job-line", line));
+    folded.appendChild(lines);
+    return folded;
   }
 
   /** User, reply and handoff bubbles hold rendered Markdown instead of plain text. */

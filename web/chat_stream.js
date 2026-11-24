@@ -1,6 +1,15 @@
-// The chat server connection: one server-sent event stream per turn, plus the stop route.
+// The chat server connection: one endless sequenced event stream per open chat,
+// the submit route and the small chat routes.
+
+const RECONNECT_MS = 1500;
+const NOT_FOUND = 404;
 
 export class ChatStream {
+  constructor() {
+    this._lastSeq = new Map();
+    this._watches = new Map();
+  }
+
   async orchestrators() {
     const response = await fetch("/api/chat");
     if (!response.ok) throw new Error(await this._detail(response));
@@ -8,20 +17,42 @@ export class ChatStream {
     return body.orchestrators;
   }
 
-  async send(name, text, onEvent) {
+  // Submits the text. The reply output arrives on the watch stream, so the body is only drained.
+  async send(name, text) {
     const response = await fetch(`/api/chat/${encodeURIComponent(name)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
     });
     if (!response.ok) throw new Error(await this._detail(response));
-    await this._readEvents(response, onEvent);
+    await this._readEvents(response, () => {});
   }
 
-  async follow(name, onEvent) {
-    const response = await fetch(`/api/chat/${encodeURIComponent(name)}/stream`);
-    if (!response.ok) throw new Error(await this._detail(response));
-    await this._readEvents(response, onEvent);
+  // Keeps one stream open for the chat; after a drop it resumes after the last seq it saw.
+  watch(name, onEvent) {
+    if (this._watches.has(name)) return;
+    const controller = new AbortController();
+    this._watches.set(name, controller);
+    this._watchLoop(name, onEvent, controller.signal);
+  }
+
+  unwatch(name) {
+    this._watches.get(name)?.abort();
+    this._watches.delete(name);
+    this._lastSeq.delete(name);
+  }
+
+  async _watchLoop(name, onEvent, signal) {
+    while (!signal.aborted) {
+      try {
+        const last = this._lastSeq.get(name);
+        const query = last === undefined ? "" : `?after=${last}`;
+        const response = await fetch(`/api/chat/${encodeURIComponent(name)}/stream${query}`, { signal });
+        if (response.status === NOT_FOUND) return;
+        if (response.ok) await this._readEvents(response, onEvent, (seq) => this._lastSeq.set(name, seq));
+      } catch {}
+      await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS));
+    }
   }
 
   async history(name) {
@@ -92,7 +123,7 @@ export class ChatStream {
     return body.path;
   }
 
-  async _readEvents(response, onEvent) {
+  async _readEvents(response, onEvent, onSeq = () => {}) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffered = "";
@@ -100,21 +131,22 @@ export class ChatStream {
       const { value, done } = await reader.read();
       if (done) break;
       buffered += decoder.decode(value, { stream: true });
-      buffered = this._emit(buffered, onEvent);
+      buffered = this._emit(buffered, onEvent, onSeq);
     }
-    this._emit(`${buffered}\n\n`, onEvent);
+    this._emit(`${buffered}\n\n`, onEvent, onSeq);
   }
 
-  _emit(buffered, onEvent) {
+  _emit(buffered, onEvent, onSeq) {
     const parts = buffered.split("\n\n");
     const remainder = parts.pop();
-    for (const part of parts) this._emitPart(part, onEvent);
+    for (const part of parts) this._emitPart(part, onEvent, onSeq);
     return remainder;
   }
 
-  _emitPart(part, onEvent) {
+  _emitPart(part, onEvent, onSeq) {
     for (const line of part.split("\n")) {
       if (line.startsWith("data: ")) onEvent(JSON.parse(line.slice("data: ".length)));
+      if (line.startsWith("id: ")) onSeq(Number(line.slice("id: ".length)));
     }
   }
 

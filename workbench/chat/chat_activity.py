@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from workbench.chat.chat_job_ledger import ChatJobLedger
+from workbench.chat.turn_book import TurnBook
+
 
 @dataclass(frozen=True)
 class ChatActivity:
@@ -41,4 +44,14 @@ class ChatActivityReader:
             prompts_waiting=self._prompts_waiting(chat),
             running_jobs=self._running_jobs(chat),
             pending_permissions=self._pending_permissions(chat),
+        )
+
+    @classmethod
+    def from_book(cls, book: TurnBook, ledger: ChatJobLedger) -> ChatActivityReader:
+        """Read the open turn, queued prompts and holds from the book, jobs from the ledger."""
+        return cls(
+            book.is_running,
+            book.queued_count,
+            lambda chat: len(ledger.list_running(chat)),
+            book.hold_count,
         )

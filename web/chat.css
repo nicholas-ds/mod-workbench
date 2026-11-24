@@ -167,3 +167,10 @@
 .backend-seg:hover { color: var(--color-ink); }
 .backend-seg:focus-visible { outline: 3px solid var(--color-text); outline-offset: 2px; }
 .thread-tab[data-mark]::after { content: " · " attr(data-mark); font: 500 var(--font-size-report) var(--font-mono); }
+.chat-job { align-self: flex-start; max-width: 100%; }
+.chat-job > summary { cursor: pointer; }
+.chat-job-lines {
+  margin: var(--space-sm) 0 0 var(--space-xl); font: var(--font-size-report) var(--font-mono);
+  color: var(--color-ink); opacity: 0.8;
+}
+.chat-job-line { white-space: pre-wrap; overflow-wrap: anywhere; }

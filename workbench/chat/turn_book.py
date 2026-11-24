@@ -64,6 +64,12 @@ class TurnBook:
         if holds is not None:
             holds.discard(request_id)
 
+    def hold_count(self, name: str) -> int:
+        return len(self._holds.get(name, ()))
+
+    def queued_count(self, name: str) -> int:
+        return len(self._queued.get(name, ()))
+
     def take_holds(self, name: str) -> frozenset[str]:
         return frozenset(self._holds.pop(name, set()))
 

@@ -1,5 +1,6 @@
-// One chat turn against the stream, recorded into the shared transcript store.
+// One chat against the server stream, recorded into the shared transcript store.
 
+import { JobTranscript } from "./job_transcript.js";
 import { TranscriptItemMapper } from "./transcript_item_mapper.js";
 
 export class ChatSession {
@@ -7,6 +8,7 @@ export class ChatSession {
     this._chatStream = chatStream;
     this._transcripts = transcripts;
     this._mapper = new TranscriptItemMapper();
+    this._jobs = new JobTranscript(transcripts);
     this._restored = new Set();
     this._resumed = new Set();
   }
@@ -16,7 +18,7 @@ export class ChatSession {
     this._transcripts.add(name, { kind: "user", text: shownText });
     this._transcripts.setRunning(name, true);
     try {
-      await this._chatStream.send(name, text, (event) => this._apply(name, event));
+      await this._chatStream.send(name, text);
     } catch (error) {
       this._transcripts.add(name, { kind: "error", text: String(error) });
     } finally {
@@ -24,29 +26,13 @@ export class ChatSession {
     }
   }
 
+  // Opens the chat's one endless stream. Output of every turn, also turns
+  // the server starts, arrives there.
   async resume(name) {
     if (this._resumed.has(name)) return;
     this._resumed.add(name);
-    await this.follow(name);
-  }
-
-  async follow(name) {
-    if (this._transcripts.isRunning(name)) return;
-    let started = false;
-    try {
-      await this._chatStream.follow(name, (event) => {
-        if (!started) {
-          started = true;
-          this._applyFirst(name, event);
-          return;
-        }
-        this._apply(name, event);
-      });
-    } catch (error) {
-      this._transcripts.add(name, { kind: "error", text: String(error) });
-    } finally {
-      if (started) this._transcripts.setRunning(name, false);
-    }
+    await this._syncRunning(name);
+    this._chatStream.watch(name, (event) => this._apply(name, event));
   }
 
   async stop(name) {
@@ -60,6 +46,7 @@ export class ChatSession {
   async forget(name) {
     this._restored.delete(name);
     this._resumed.delete(name);
+    this._chatStream.unwatch(name);
   }
 
   async answerPermission(name, requestId, allowed) {
@@ -81,16 +68,28 @@ export class ChatSession {
     } catch {}
   }
 
-  // First live event of a follow: history was already replaced wholesale, so
-  // the event just appends like any other.
-  _applyFirst(name, event) {
-    this._apply(name, event);
-    this._transcripts.setRunning(name, true);
+  async _syncRunning(name) {
+    try {
+      const info = await this._chatStream.sessionInfo(name);
+      this._transcripts.setRunning(name, info.running);
+    } catch {}
+  }
+
+  _trackRunning(name, event) {
+    if (event.kind === "result") this._transcripts.setRunning(name, false);
+    else if (!JobTranscript.isJobEvent(event) && !this._transcripts.isRunning(name)) {
+      this._transcripts.setRunning(name, true);
+    }
   }
 
   _apply(name, event) {
     if (event.kind === "permission-settled") {
       this._transcripts.settle(name, event.detail, event.text);
+      return;
+    }
+    this._trackRunning(name, event);
+    if (JobTranscript.isJobEvent(event)) {
+      this._jobs.apply(name, event);
       return;
     }
     const item = this._mapper.item(event);

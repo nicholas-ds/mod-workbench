@@ -13,9 +13,11 @@ from runner_fakes import make_assistant, make_result
 
 from workbench.chat.chat_event import ChatEvent, KIND_RESULT, KIND_TEXT
 from workbench.chat.chat_job import KIND_CLAUDE_AGENT, STATE_RUNNING, ChatJob
+from workbench.chat.chat_activity import ChatActivityReader
 from workbench.chat.chat_job_book import ChatJobBook
+from workbench.chat.chat_job_ledger import ChatJobLedger
 from workbench.chat.chat_job_store import ChatJobStore
-from workbench.claude.claude_job_recorder import ClaudeJobRecorder
+from workbench.claude.claude_job_event_recorder import ClaudeJobEventRecorder
 from workbench.claude.claude_sdk_translator import ClaudeSdkTranslator
 from workbench.claude.claude_session_holder import ClaudeSessionHolder
 from workbench.claude.cli_pid_file import CliPidFile
@@ -95,15 +97,15 @@ def make_holder(
     recorder = ResultRecorder()
     job_store = ChatJobStore(tmp_path / "jobs")
     book = TurnBook()
-    job_book = ChatJobBook()
+    ledger = ChatJobLedger(ChatJobBook(), job_store, lambda: 1)
     holder = ClaudeSessionHolder(
         client_factory=factory,
         session_store=SessionIdStore(None),
         translator=ClaudeSdkTranslator(),
         book=book,
-        job_book=job_book,
-        job_store=job_store,
-        job_recorder=ClaudeJobRecorder(job_book),
+        ledger=ledger,
+        activity_reader=ChatActivityReader.from_book(book, ledger),
+        job_recorder=ClaudeJobEventRecorder(ledger, lambda: 1),
         pid_file=CliPidFile(tmp_path / "pids"),
         on_result=recorder,
         idle_seconds=idle_seconds,

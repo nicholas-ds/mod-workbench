@@ -46,7 +46,7 @@ class WorkerDispatch:
         notify: Callable[[str, str], Awaitable[None]],
         now: Callable[[], float],
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-        stall_seconds: float = 300.0,
+        stall_seconds: float = 120.0,
         poll_seconds: float = 1.5,
         card_timeout_seconds: float = 600.0,
     ) -> None:
@@ -91,7 +91,7 @@ class WorkerDispatch:
                     return
                 watch = self._track_change(watch, messages)
                 if self._now() - watch.last_change >= self._stall_seconds:
-                    await self._finish(session, chat, STALLED, "no change for 5 minutes")
+                    await self._finish(session, chat, STALLED, f"no change for {int(self._stall_seconds)} seconds")
                     return
                 await self._sleep(self._poll_seconds)
         except OSError as error:
