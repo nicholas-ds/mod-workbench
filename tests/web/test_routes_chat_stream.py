@@ -4,7 +4,7 @@ from pathlib import Path
 
 from workbench.chat.chat_event import ChatEvent
 
-from routes_chat_fakes import make_chat_client, sse_events
+from routes_chat_fakes import NO_JOB, make_chat_client, sse_events
 
 
 def test_get_stream_returns_running_turn_events_as_sse(tmp_path: Path) -> None:
@@ -16,8 +16,8 @@ def test_get_stream_returns_running_turn_events_as_sse(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     assert sse_events(response.text) == [
-        {"kind": "text", "text": "live", "tool_name": "", "detail": ""},
-        {"kind": "result", "text": "done", "tool_name": "", "detail": ""},
+        {"kind": "text", "text": "live", "tool_name": "", "detail": "", **NO_JOB},
+        {"kind": "result", "text": "done", "tool_name": "", "detail": "", **NO_JOB},
     ]
     assert fakes["claude"].follow_calls == ["main"]
 

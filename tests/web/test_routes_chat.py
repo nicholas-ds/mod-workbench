@@ -8,6 +8,7 @@ from workbench.chat.slash_command_lister import SlashCommandInfo
 from workbench.chat.thread_registry import ChatThread
 
 from routes_chat_fakes import (
+    NO_JOB,
     STORE_FILE,
     ThreadDirectory,
     make_chat_client,
@@ -23,8 +24,8 @@ def test_post_chat_streams_events_as_sse(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     assert sse_events(response.text) == [
-        {"kind": "text", "text": "claude hello", "tool_name": "", "detail": ""},
-        {"kind": "result", "text": "done", "tool_name": "", "detail": ""},
+        {"kind": "text", "text": "claude hello", "tool_name": "", "detail": "", **NO_JOB},
+        {"kind": "result", "text": "done", "tool_name": "", "detail": "", **NO_JOB},
     ]
 
 
@@ -45,7 +46,7 @@ def test_clear_text_retires_the_chat_and_answers_a_notice(tmp_path: Path) -> Non
     client, fakes, _ = make_chat_client(tmp_path)
     response = client.post("/api/chat/main", json={"text": "/clear"})
     assert sse_events(response.text) == [
-        {"kind": "notice", "text": "Chat cleared.", "tool_name": "", "detail": ""}]
+        {"kind": "notice", "text": "Chat cleared.", "tool_name": "", "detail": "", **NO_JOB}]
     assert fakes["claude"].retired == ["main"]
 
 
@@ -93,7 +94,7 @@ def test_history_returns_saved_events_for_a_known_name(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert fakes["claude"].history_calls == ["main"]
     assert response.json() == {"events": [
-        {"kind": "text", "text": "old", "tool_name": "", "detail": ""}]}
+        {"kind": "text", "text": "old", "tool_name": "", "detail": "", **NO_JOB}]}
 
 
 def test_history_unknown_name_answers_404(tmp_path: Path) -> None:
@@ -225,7 +226,7 @@ def test_history_uses_the_matching_backend(tmp_path: Path) -> None:
     assert fakes["opencode"].history_calls == ["main"]
     assert fakes["claude"].history_calls == []
     assert response.json() == {"events": [
-        {"kind": "text", "text": "glm old", "tool_name": "", "detail": ""}]}
+        {"kind": "text", "text": "glm old", "tool_name": "", "detail": "", **NO_JOB}]}
 
 
 def test_commands_come_from_the_backend_of_the_chat(tmp_path: Path) -> None:

@@ -28,6 +28,7 @@ from workbench.chat.turn_book import TurnBook
 from workbench.chat.turn_event_log import TurnEventLog
 
 STORE_FILE = "chat_backends.json"
+NO_JOB = {"job_id": "", "job_type": "", "job_state": "", "job_tool_use_id": ""}
 
 
 class FakeBackend(ChatBackend):
