@@ -19,6 +19,10 @@ from workbench.boards.board_repository import BoardRepository
 from workbench.core.config import ModDiscovery
 from workbench.agents.claude_translator import ClaudeEventTranslator
 from workbench.web.chat_assembly import ChatAssembly
+from workbench.web.chat_name_lister import ChatNameLister
+from workbench.web.worker_assembly import WorkerAssembly
+from workbench.web.routes_workers import WorkerRoutes
+from workbench.agents.chat_job_adapter import ChatJobAdapter
 from workbench.notices.active_loop_filter import ActiveLoopFilter
 from workbench.notices.delivery_view import DeliveryViewBuilder
 from workbench.notices.loop_tracker_factory import LoopTrackerFactory
@@ -154,6 +158,10 @@ class ApiFactory:
         ]
         scanner = HandoffScanner(registry, "StarfieldModResearch", OpenRequestReader(),
                                  UnpickedFileFinder(), BoardTextReader(), TrackingTextReader())
+        agent_registry = AgentRegistry(AgentStore(_agents_file()))
+        worker_dispatch = WorkerAssembly().build(
+            stack.resolver, directory, stack.job_ledger, permissions, cards,
+            Path.home() / ".claude" / "glm" / "server.json", _clock_ms, time.monotonic)
         groups = [
             ModsRoutes(registry, self._status_reader, self._worker_extractor,
                        BusyWorkerCounter(OpencodePortFinder(), OpencodeSessionClient())),
@@ -173,10 +181,15 @@ class ApiFactory:
             DetailRoutes(registry, ModDetailReader()),
             OverviewRoutes(registry, TaskOverviewReader(), roots[0] / "tracking.md"),
             EventsRoutes(self._watcher, registry),
-            AgentRoutes(AgentRegistry(AgentStore(_agents_file())),
+            AgentRoutes(agent_registry,
                         ClaudeEventTranslator(), OpencodeEventTranslator(),
                         clock_ms=_clock_ms,
-                        chat_session_ids=stack.claude_session_ids.known_ids),
+                        chat_session_ids=stack.claude_session_ids.known_ids,
+                        chat_jobs=ChatJobAdapter(
+                            stack.job_ledger, agent_registry,
+                            ChatNameLister(directory, stack.threads).names,
+                            _clock_ms)),
+            WorkerRoutes(worker_dispatch),
             ChatRoutes(stack.resolver, SlashCommandParser(), directory,
                        permissions, threads=stack.threads),
             ThreadRoutes(directory, stack.threads, stack.resolver),

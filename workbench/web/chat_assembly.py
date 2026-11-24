@@ -55,6 +55,7 @@ class ChatStack:
     resolver: ChatBackendResolver
     threads: ThreadRegistry
     claude_session_ids: SessionIdStore
+    job_ledger: ChatJobLedger
 
 
 class ChatAssembly:
@@ -65,9 +66,11 @@ class ChatAssembly:
               cards: PermissionCardBuilder) -> ChatStack:
         session_ids = SessionIdStore(status_root / "session_ids.json")
         history_loader = self._claude_history(session_ids, directory)
+        ledger = ChatJobLedger(
+            ChatJobBook(), ChatJobStore(status_root / "chat_jobs"),
+            lambda: int(time.time() * 1000))
         claude = self._claude_backend(
-            session_ids, directory, history_loader, permissions, cards,
-            ChatJobStore(status_root / "chat_jobs"))
+            session_ids, directory, history_loader, permissions, cards, ledger)
         opencode = self._opencode_backend(
             directory, work_root, status_root, permissions, cards)
         threads = ThreadRegistry(status_root / "chat_threads.json")
@@ -77,7 +80,7 @@ class ChatAssembly:
         resolver = ChatBackendResolver(
             {"claude": claude, "opencode": opencode}, store, builder)
         return ChatStack(resolver=resolver, threads=threads,
-                         claude_session_ids=session_ids)
+                         claude_session_ids=session_ids, job_ledger=ledger)
 
     def _claude_history(self, session_ids: SessionIdStore,
                         directory: OrchestratorDirectory) -> ChatHistoryLoader:
@@ -93,11 +96,9 @@ class ChatAssembly:
     def _claude_backend(
         self, session_ids: SessionIdStore, directory: OrchestratorDirectory,
         history_loader: ChatHistoryLoader, permissions: PendingPermissionStore,
-        cards: PermissionCardBuilder, job_store: ChatJobStore,
+        cards: PermissionCardBuilder, ledger: ChatJobLedger,
     ) -> ClaudeChatBackend:
         book = TurnBook()
-        ledger = ChatJobLedger(
-            ChatJobBook(), job_store, lambda: int(time.time() * 1000))
         return ClaudeChatBackend(
             book,
             SdkClientFactory(directory).create,
@@ -125,10 +126,9 @@ class ChatAssembly:
 
         def opencode_client() -> OpencodeHttpClient:
             # Lazily ensures the server: first GLM turn or history load,
-            # never at app boot. The API lives under /api (session.ps1 calls
-            # $Server/api/...); the client's paths start at /session.
+            # never at app boot. The client's own paths already start at /api.
             url, password = opencode_server.ensure(work_root)
-            return OpencodeHttpClient(url.rstrip("/") + "/api", password)
+            return OpencodeHttpClient(url.rstrip("/"), password)
 
         book = TurnBook()
         opencode_history = OpencodeHistoryLoader(

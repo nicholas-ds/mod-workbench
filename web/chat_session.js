@@ -11,6 +11,7 @@ export class ChatSession {
     this._jobs = new JobTranscript(transcripts);
     this._restored = new Set();
     this._resumed = new Set();
+    this._seenJobs = new Map();
   }
 
   async send(name, text, shownText = text) {
@@ -46,6 +47,7 @@ export class ChatSession {
   async forget(name) {
     this._restored.delete(name);
     this._resumed.delete(name);
+    this._seenJobs.delete(name);
     this._chatStream.unwatch(name);
   }
 
@@ -62,9 +64,18 @@ export class ChatSession {
   async restore(name) {
     if (this._restored.has(name)) return;
     this._restored.add(name);
+    await this._markStreamStart(name);
     try {
       const events = await this._chatStream.history(name);
       this._transcripts.replaceAll(name, this._mapper.items(events));
+    } catch {}
+  }
+
+  // The seq is read before the history, so an event between the two reads is not lost.
+  async _markStreamStart(name) {
+    try {
+      const info = await this._chatStream.sessionInfo(name);
+      this._chatStream.startAt(name, info.last_seq);
     } catch {}
   }
 
@@ -72,7 +83,18 @@ export class ChatSession {
     try {
       const info = await this._chatStream.sessionInfo(name);
       this._transcripts.setRunning(name, info.running);
+      this._transcripts.setJobsRunning(name, info.running_jobs ?? 0);
     } catch {}
+  }
+
+  // A job event that is new or ended changes the running job count, so ask the server for it.
+  _trackJobs(name, event) {
+    if (event.kind !== "job") return;
+    const seen = this._seenJobs.get(name) ?? new Set();
+    const isNew = !seen.has(event.job_id);
+    seen.add(event.job_id);
+    this._seenJobs.set(name, seen);
+    if (isNew || event.job_state !== "running") this._syncRunning(name);
   }
 
   _trackRunning(name, event) {
@@ -89,6 +111,7 @@ export class ChatSession {
     }
     this._trackRunning(name, event);
     if (JobTranscript.isJobEvent(event)) {
+      this._trackJobs(name, event);
       this._jobs.apply(name, event);
       return;
     }

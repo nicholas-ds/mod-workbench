@@ -101,3 +101,20 @@ def test_claude_event_from_other_session_creates_agent() -> None:
     agent = client.get("/api/agents").json()["agents"][0]
     assert agent["agent_id"] == "s1"
     assert agent["source"] == "claude"
+
+
+def test_agents_list_includes_chat_jobs_when_an_adapter_is_given() -> None:
+    from workbench.agents.agent_event import AgentEvent
+
+    class FakeAdapter:
+        def sync(self) -> None:
+            registry.apply(AgentEvent("claude", "job1", clock(), "running", parent_id="main"))
+
+    clock = FakeClock()
+    registry = AgentRegistry(AgentStore(None), clock_ms=clock)
+    routes = AgentRoutes(registry, ClaudeEventTranslator(), OpencodeEventTranslator(),
+                         clock_ms=clock, chat_jobs=FakeAdapter())  # type: ignore[arg-type]
+    app = FastAPI()
+    app.include_router(routes.routes)
+    agents = TestClient(app).get("/api/agents").json()["agents"]
+    assert [(a["agent_id"], a["parent_id"]) for a in agents] == [("job1", "main")]

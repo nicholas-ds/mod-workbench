@@ -106,12 +106,20 @@ class ChatRoutes:
         self._require_known(name)
         backend = self._resolver.backend_of(name)
         view = await backend.session(name)
+        last_seq = backend.session_last_seq(name)
+        activity = backend.activity(name)
         return {
             "session_id": view.session_id,
             "folder": self._directory.folder_of(name),
             "running": backend.is_running(name),
             "context_percent": view.context_percent,
             "backend": backend.traits.key,
+            "last_seq": last_seq,
+            "open_turn": activity.open_turn,
+            "prompts_waiting": activity.prompts_waiting,
+            "running_jobs": activity.running_jobs,
+            "pending_permissions": activity.pending_permissions,
+            "busy": not activity.is_idle,
         }
 
     async def sessions(self, name: str) -> dict[str, list[dict[str, object]]]:

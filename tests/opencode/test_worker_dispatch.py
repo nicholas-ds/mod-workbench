@@ -5,7 +5,9 @@ import asyncio
 from opencode_fakes import FakeClient, Poll, assistant_msg, idle_msg
 from workbench.chat.pending_permission_store import PendingPermissionStore
 from workbench.chat.permission_card_builder import PermissionCardBuilder
-from workbench.opencode.worker_dispatch import FAILED, FINISHED, STALLED, WorkerDispatch
+from workbench.opencode.worker_dispatch import (
+    DEFAULT_MODEL, FAILED, FINISHED, STALL_NUDGE, STALLED, WorkerDispatch,
+)
 from workbench.opencode.worker_read_only_rule import WorkerReadOnlyRule
 
 BASE = idle_msg("m0")
@@ -16,12 +18,16 @@ class Harness:
         self.client = FakeClient(polls)
         self.events: list = []
         self.notes: list[tuple[str, str]] = []
+        self.started: list[tuple[str, str]] = []
+        self.ended: list[tuple[str, str, str, str]] = []
         self.time = 0.0
         self.permissions = PendingPermissionStore()
         self.dispatch = WorkerDispatch(
             self._client, self.permissions, PermissionCardBuilder(), WorkerReadOnlyRule(),
             lambda chat, event: self.events.append((chat, event)), self._notify,
             lambda: self.time, self._sleep,
+            on_start=lambda chat, session: self.started.append((chat, session)),
+            on_end=lambda *row: self.ended.append(row),
         )
 
     async def _client(self):
@@ -95,7 +101,7 @@ def test_stall_after_two_minutes_notifies() -> None:
 
     h = asyncio.run(run())
     assert h.dispatch.state_of("s-new").status == STALLED
-    assert 120 <= h.time < 300
+    assert 240 <= h.time < 400
     assert h.notes[0][0] == "chat-a"
 
 
@@ -112,3 +118,30 @@ def test_http_error_reports_failed() -> None:
         return h
 
     assert asyncio.run(run()).dispatch.state_of("s-new").status == FAILED
+
+
+def test_first_stall_nudges_the_worker_and_the_second_ends_it() -> None:
+    async def run() -> Harness:
+        h = Harness([Poll(False, [BASE]), Poll(True, [BASE])])
+        await h.dispatch.send("s-new", "chat-a", "go", "p/m")
+        await h.dispatch.wait("s-new")
+        return h
+
+    h = asyncio.run(run())
+    assert h.client.prompts == ["go", STALL_NUDGE]
+    assert h.client.prompt_models == ["p/m", "p/m"]
+    assert h.dispatch.state_of("s-new").status == STALLED
+    assert 240 <= h.time < 400
+
+
+def test_send_uses_the_default_model_and_reports_job_start_and_end() -> None:
+    async def run() -> Harness:
+        h = Harness([Poll(False, [BASE]), Poll(True, [BASE]), Poll(False, [idle_msg("m2")])])
+        await h.dispatch.send("s-new", "chat-a", "go")
+        assert h.started == [("chat-a", "s-new")]
+        await h.dispatch.wait("s-new")
+        return h
+
+    h = asyncio.run(run())
+    assert h.client.prompt_models == [DEFAULT_MODEL]
+    assert h.ended == [("chat-a", "s-new", FINISHED, "")]

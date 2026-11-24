@@ -1,4 +1,4 @@
-// Tells the working notice whether an orchestrator chat turn is running, and which one.
+// Tells the working notice whether an orchestrator chat is busy (a turn or a job), and which one.
 
 export class ChatActivity {
   constructor(transcripts) {
@@ -10,7 +10,7 @@ export class ChatActivity {
   }
 
   target() {
-    return this._transcripts.runningNames()[0] ?? null;
+    return this._transcripts.busyNames()[0] ?? null;
   }
 
   subscribe(listener) {

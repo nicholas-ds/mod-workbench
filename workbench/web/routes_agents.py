@@ -12,6 +12,7 @@ from typing import Callable, Union
 from fastapi import APIRouter, Request
 
 from workbench.agents.agent_registry import AgentRegistry, AgentView
+from workbench.agents.chat_job_adapter import ChatJobAdapter
 from workbench.agents.claude_translator import ClaudeEventTranslator
 from workbench.agents.opencode_translator import OpencodeEventTranslator
 
@@ -24,7 +25,9 @@ class AgentRoutes:
     def __init__(self, registry: AgentRegistry, claude_translator: ClaudeEventTranslator,
                  opencode_translator: OpencodeEventTranslator,
                  clock_ms: Callable[[], int],
-                 chat_session_ids: Callable[[], frozenset[str]] = frozenset) -> None:
+                 chat_session_ids: Callable[[], frozenset[str]] = frozenset,
+                 chat_jobs: ChatJobAdapter | None = None) -> None:
+        self._chat_jobs = chat_jobs
         self._registry = registry
         self._claude, self._opencode = claude_translator, opencode_translator
         self._clock_ms = clock_ms
@@ -50,6 +53,8 @@ class AgentRoutes:
         return {"ok": True}
 
     def agents(self) -> dict[str, list[dict[str, object]]]:
+        if self._chat_jobs is not None:
+            self._chat_jobs.sync()
         views: list[AgentView] = self._registry.snapshot()
         return {"agents": [asdict(view) for view in views]}
 

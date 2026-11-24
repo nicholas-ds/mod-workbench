@@ -12,8 +12,17 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
+from workbench.chat.chat_activity import ChatActivity
 from workbench.chat.chat_command import COMMAND_CLEAR, ChatCommand
-from workbench.chat.chat_event import ChatEvent, KIND_ERROR, KIND_HANDOFF, KIND_NOTICE, KIND_USER
+from workbench.chat.chat_event import (
+    ChatEvent,
+    KIND_ERROR,
+    KIND_HANDOFF,
+    KIND_NOTICE,
+    KIND_PERMISSION,
+    KIND_PERMISSION_SETTLED,
+    KIND_USER,
+)
 from workbench.chat.handoff_inbox import HandoffInbox
 from workbench.chat.handoff_notice import HandoffNoticeBuilder
 from workbench.chat.pending_permission_store import PendingPermissionStore
@@ -88,8 +97,22 @@ class ChatBackend(ABC):
     def session_last_seq(self, name: str) -> int:
         return self._book.session_log(name).last_seq()
 
+    def post_event(self, name: str, event: ChatEvent) -> None:
+        """Add an event from outside a turn to the session log; a card counts as pending."""
+        self._book.offer(name, event)
+        if event.kind == KIND_PERMISSION:
+            self._book.hold(name, event.detail)
+        elif event.kind == KIND_PERMISSION_SETTLED:
+            self._book.release(name, event.detail)
+
     def is_running(self, name: str) -> bool:
         return self._book.is_running(name)
+
+    def activity(self, name: str) -> ChatActivity:
+        """What keeps this chat busy; a backend without a job ledger has no running jobs."""
+        return ChatActivity(
+            self._book.is_running(name), self._book.queued_count(name),
+            0, self._book.hold_count(name))
 
     def context_percent(self, name: str) -> float | None:
         """Context percent after the last finished turn; None when not measured."""

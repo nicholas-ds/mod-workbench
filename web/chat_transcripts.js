@@ -9,6 +9,7 @@ export class ChatTranscripts {
   constructor() {
     this._items = new Map();
     this._running = new Map();
+    this._jobsRunning = new Map();
     this._listeners = new Set();
   }
 
@@ -55,6 +56,7 @@ export class ChatTranscripts {
   drop(name) {
     this._items.delete(name);
     this._running.delete(name);
+    this._jobsRunning.delete(name);
     this._notify(name);
   }
 
@@ -62,8 +64,19 @@ export class ChatTranscripts {
     return this._running.get(name) ?? false;
   }
 
-  runningNames() {
-    return [...this._running].filter(([, running]) => running).map(([name]) => name);
+  // Busy: a turn is open, or a background job of the chat still runs. Sending stays tied to isRunning.
+  isBusy(name) {
+    return this.isRunning(name) || (this._jobsRunning.get(name) ?? 0) > 0;
+  }
+
+  busyNames() {
+    return [...new Set([...this._running.keys(), ...this._jobsRunning.keys()])]
+      .filter((name) => this.isBusy(name));
+  }
+
+  setJobsRunning(name, count) {
+    this._jobsRunning.set(name, count);
+    this._notify(name);
   }
 
   setRunning(name, running) {

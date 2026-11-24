@@ -44,7 +44,7 @@ export class ConversationPanel {
   /** The snapshot of `key`: messages plus the trailing working and agents pills. */
   _conversationNodes(key) {
     const nodes = this._renderer.render(this._transcripts.items(key), key);
-    const pills = ThreadPills.trailing(this._transcripts.isRunning(key), key, this._agents.runningAgentsFor(key));
+    const pills = ThreadPills.trailing(this._transcripts.isBusy(key), key, this._agents.runningAgentsFor(key));
     return [...nodes, ...pills];
   }
 

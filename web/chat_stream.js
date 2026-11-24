@@ -36,6 +36,11 @@ export class ChatStream {
     this._watchLoop(name, onEvent, controller.signal);
   }
 
+  // Fixes the first stream position of a chat: events after `seq` are not in the history read next.
+  startAt(name, seq) {
+    if (!this._lastSeq.has(name)) this._lastSeq.set(name, seq);
+  }
+
   unwatch(name) {
     this._watches.get(name)?.abort();
     this._watches.delete(name);

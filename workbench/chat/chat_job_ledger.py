@@ -38,6 +38,9 @@ class ChatJobLedger:
         if settled != jobs:
             self._store.save(chat, settled)
 
+    def list_all(self, chat: str) -> tuple[ChatJob, ...]:
+        return self._store.load(chat)
+
     def list_running(self, chat: str) -> tuple[ChatJob, ...]:
         return self._book.running(self._store.load(chat))
 

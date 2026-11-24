@@ -61,6 +61,7 @@ class FakeClient:
         self.session_id = session_id
         self._index = 0
         self.prompts: list[str] = []
+        self.prompt_models: list[str] = []
         self.created: list[tuple[str, str]] = []
         self.synthetics: list[str] = []
         self.answers: list[tuple[str, str, bool]] = []
@@ -78,8 +79,9 @@ class FakeClient:
         self.created.append((title, directory))
         return self.session_id
 
-    async def prompt(self, session_id: str, text: str) -> None:
+    async def prompt(self, session_id: str, text: str, model: str = "") -> None:
         self.prompts.append(text)
+        self.prompt_models.append(model)
 
     async def add_synthetic(self, session_id: str, text: str) -> None:
         self.synthetics.append(text)

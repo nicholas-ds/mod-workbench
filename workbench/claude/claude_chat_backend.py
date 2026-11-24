@@ -26,7 +26,7 @@ from claude_agent_sdk import (
 from workbench.chat.chat_backend import BackendTraits, ChatBackend, SessionView
 from workbench.chat.chat_event import ChatEvent
 from workbench.chat.chat_history_loader import ChatHistoryLoader
-from workbench.chat.chat_activity import ChatActivityReader
+from workbench.chat.chat_activity import ChatActivity, ChatActivityReader
 from workbench.chat.chat_job_book import ChatJobBook
 from workbench.chat.chat_job_ledger import ChatJobLedger
 from workbench.chat.chat_job_store import ChatJobStore
@@ -96,9 +96,10 @@ class ClaudeChatBackend(ChatBackend):
         self._turn_gate = AuthorTurnGate()
         ledger = job_ledger or ChatJobLedger(
             ChatJobBook(), ChatJobStore(None), _now_ms)
+        self._activity_reader = activity_reader or ChatActivityReader.from_book(book, ledger)
         self._holder = ClaudeSessionHolder(
             client_factory, store, translator, book, ledger,
-            activity_reader or ChatActivityReader.from_book(book, ledger),
+            self._activity_reader,
             ClaudeJobEventRecorder(ledger, _now_ms),
             pid_file or CliPidFile(None), self._finish_result, idle_seconds,
             self._turn_gate.settle,
@@ -120,6 +121,9 @@ class ClaudeChatBackend(ChatBackend):
 
     async def _release_processes(self) -> None:
         await self._holder.close_all()
+
+    def activity(self, name: str) -> ChatActivity:
+        return self._activity_reader.read(name)
 
     def context_percent(self, name: str) -> float | None:
         """Return the context window percent measured after the last finished turn."""

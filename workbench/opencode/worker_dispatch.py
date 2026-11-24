@@ -13,6 +13,11 @@ from workbench.opencode.opencode_http_client import OpencodeHttpClient
 from workbench.opencode.worker_read_only_rule import WorkerReadOnlyRule
 
 RUNNING, FINISHED, FAILED, STALLED = "running", "finished", "failed", "stalled"
+DEFAULT_MODEL = "zai-coding-plan/glm-5.3-flash"
+STALL_NUDGE = (
+    "You stopped with no change for 2 minutes. "
+    "Continue the task, or reply BLOCKED: <reason>."
+)
 
 
 @dataclass(frozen=True)
@@ -31,6 +36,7 @@ class _Watch:
     seen_requests: frozenset[str]
     last_signature: tuple
     last_change: float
+    nudged: bool = False
 
 
 class WorkerDispatch:
@@ -49,7 +55,10 @@ class WorkerDispatch:
         stall_seconds: float = 120.0,
         poll_seconds: float = 1.5,
         card_timeout_seconds: float = 600.0,
+        on_start: Callable[[str, str], None] = lambda chat, session: None,
+        on_end: Callable[[str, str, str, str], None] = lambda chat, session, status, result: None,
     ) -> None:
+        self._on_start, self._on_end = on_start, on_end
         self._get_client, self._permissions, self._cards = get_client, permissions, cards
         self._rule, self._emit, self._notify = rule, emit, notify
         self._now, self._sleep = now, sleep
@@ -59,12 +68,15 @@ class WorkerDispatch:
         self._tasks: dict[str, asyncio.Task] = {}
         self._card_tasks: set[asyncio.Task] = set()
 
-    async def send(self, session: str, chat: str, text: str) -> WorkerState:
+    async def send(self, session: str, chat: str, text: str, model: str = "") -> WorkerState:
         client = await self._get_client()
+        model_id = model or DEFAULT_MODEL
         id_before = self._newest_id(await client.messages(session))
-        await client.prompt(session, text)
+        await client.prompt(session, text, model_id)
         self._set(WorkerState(session, chat, RUNNING))
-        self._tasks[session] = asyncio.create_task(self._follow(client, session, chat, id_before))
+        self._on_start(chat, session)
+        self._tasks[session] = asyncio.create_task(
+            self._follow(client, session, chat, id_before, model_id))
         return self._states[session]
 
     def state_of(self, session: str) -> WorkerState | None:
@@ -79,7 +91,7 @@ class WorkerDispatch:
             await task
 
     async def _follow(
-        self, client: OpencodeHttpClient, session: str, chat: str, id_before: str
+        self, client: OpencodeHttpClient, session: str, chat: str, id_before: str, model: str
     ) -> None:
         watch = _Watch(frozenset(), (), self._now())
         try:
@@ -91,8 +103,12 @@ class WorkerDispatch:
                     return
                 watch = self._track_change(watch, messages)
                 if self._now() - watch.last_change >= self._stall_seconds:
-                    await self._finish(session, chat, STALLED, f"no change for {int(self._stall_seconds)} seconds")
-                    return
+                    if watch.nudged:
+                        stalled = f"no change for {int(self._stall_seconds)} seconds after a nudge"
+                        await self._finish(session, chat, STALLED, stalled)
+                        return
+                    await client.prompt(session, STALL_NUDGE, model)
+                    watch = replace(watch, nudged=True, last_change=self._now())
                 await self._sleep(self._poll_seconds)
         except OSError as error:
             await self._finish(session, chat, FAILED, str(error))
@@ -141,6 +157,7 @@ class WorkerDispatch:
 
     async def _finish(self, session: str, chat: str, status: str, result: str) -> None:
         self._set(WorkerState(session, chat, status, result))
+        self._on_end(chat, session, status, result)
         await self._notify(chat, f"[GLM worker {session}] {status}: {result}")
 
     def _set(self, state: WorkerState) -> None:

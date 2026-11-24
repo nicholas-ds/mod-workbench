@@ -3,6 +3,10 @@
 from pathlib import Path
 
 from routes_chat_fakes import make_chat_client
+from workbench.chat.chat_event import ChatEvent
+
+IDLE_ACTIVITY = {"last_seq": 0, "open_turn": False, "prompts_waiting": 0,
+                 "running_jobs": 0, "pending_permissions": 0, "busy": False}
 
 
 def test_get_session_returns_the_current_id(tmp_path: Path) -> None:
@@ -12,7 +16,7 @@ def test_get_session_returns_the_current_id(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert response.json() == {"session_id": "ses-7", "folder": "E:/m",
                                "running": False, "context_percent": 42.5,
-                               "backend": "claude"}
+                               "backend": "claude", **IDLE_ACTIVITY}
     assert fakes["claude"].session_calls == ["main"]
 
 
@@ -23,7 +27,7 @@ def test_get_session_returns_the_folder_of_the_chat(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert response.json() == {"session_id": "ses-7", "folder": "E:/l",
                                "running": False, "context_percent": 42.5,
-                               "backend": "claude"}
+                               "backend": "claude", **IDLE_ACTIVITY}
     assert fakes["claude"].session_calls == ["Logistics"]
 
 
@@ -71,10 +75,20 @@ def test_session_reports_backend_and_matching_session(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert response.json() == {"session_id": "ses_opencode", "folder": "E:/m",
                                "running": False, "context_percent": None,
-                               "backend": "opencode"}
+                               "backend": "opencode", **IDLE_ACTIVITY}
 
 
 def test_session_defaults_to_the_claude_backend(tmp_path: Path) -> None:
     client, _, _ = make_chat_client(tmp_path)
     response = client.get("/api/chat/main/session")
     assert response.json()["backend"] == "claude"
+
+
+def test_session_reports_activity_fields_and_busy(tmp_path: Path) -> None:
+    client, fakes, _ = make_chat_client(tmp_path)
+    fakes["claude"]._book.hold("main", "req-1")
+    fakes["claude"]._book.offer("main", ChatEvent(kind="text", text="x"))
+    body = client.get("/api/chat/main/session").json()
+    assert body["pending_permissions"] == 1
+    assert body["busy"] is True
+    assert body["last_seq"] == 1

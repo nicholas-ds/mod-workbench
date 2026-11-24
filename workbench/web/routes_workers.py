@@ -13,6 +13,7 @@ from workbench.opencode.worker_dispatch import WorkerDispatch
 class WorkerSendBody(BaseModel):
     chat: str
     text: str
+    model: str = ""
 
 
 class WorkerRoutes:
@@ -26,7 +27,7 @@ class WorkerRoutes:
 
     async def send(self, session: str, body: WorkerSendBody) -> dict[str, object]:
         try:
-            state = await self._dispatch.send(session, body.chat, body.text)
+            state = await self._dispatch.send(session, body.chat, body.text, body.model)
         except OSError as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
         return asdict(state)

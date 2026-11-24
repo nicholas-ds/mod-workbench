@@ -54,7 +54,7 @@ export class ChatThreads {
 
   _fill(name, thread) {
     const messages = this._renderer.render(this._transcripts.items(name), name);
-    const pills = ThreadPills.trailing(this._transcripts.isRunning(name), name, this._agents.runningAgentsFor(name));
+    const pills = ThreadPills.trailing(this._transcripts.isBusy(name), name, this._agents.runningAgentsFor(name));
     thread.replaceChildren(...messages, ...pills);
   }
 

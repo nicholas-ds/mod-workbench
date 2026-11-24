@@ -40,8 +40,12 @@ class OpencodeHttpClient:
         data = cast(dict[str, Any], await self._call("POST", "/api/session", body))
         return str(data["id"])
 
-    async def prompt(self, session_id: str, text: str) -> None:
-        await self._call("POST", f"/api/session/{session_id}/prompt", {"text": text})
+    async def prompt(self, session_id: str, text: str, model: str = "") -> None:
+        body: dict[str, Any] = {"text": text}
+        if model:
+            provider_id, _, model_id = model.partition("/")
+            body["model"] = {"providerID": provider_id, "id": model_id}
+        await self._call("POST", f"/api/session/{session_id}/prompt", body)
 
     async def interrupt(self, session_id: str) -> None:
         await self._call("POST", f"/api/session/{session_id}/interrupt", None)

@@ -266,3 +266,23 @@ async def test_body_without_data_envelope_returns_payload() -> None:
         assert await client.interrupt("ses_1") is None
     finally:
         await client.close()
+
+
+async def test_prompt_with_model_posts_provider_and_id() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"data": {}})
+
+    client = _make_client(handler)
+    await client.connect()
+    try:
+        await client.prompt("ses_1", "hello", "zai-coding-plan/glm-5.3-flash")
+    finally:
+        await client.close()
+
+    assert json.loads(seen[0].content) == {
+        "text": "hello",
+        "model": {"providerID": "zai-coding-plan", "id": "glm-5.3-flash"},
+    }

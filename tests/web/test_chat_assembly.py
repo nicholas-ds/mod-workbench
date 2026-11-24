@@ -48,3 +48,8 @@ def test_claude_session_ids_persist_to_session_ids_json(tmp_path: Path) -> None:
     stack.claude_session_ids.save("Workbench", "sid-1")
     assert (tmp_path / "status" / "session_ids.json").is_file()
     assert stack.claude_session_ids.known_ids() == frozenset({"sid-1"})
+
+
+def test_stack_shares_one_job_ledger(tmp_path: Path) -> None:
+    stack = _build(tmp_path)
+    assert stack.job_ledger.list_all("Workbench") == ()
