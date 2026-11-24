@@ -14,7 +14,7 @@ WRITING_FLAGS = {
     "sed": ("-i", "--in-place"),
 }
 READ_ONLY_GIT_COMMANDS = frozenset({"diff", "log", "show", "status"})
-READ_TOOLS = frozenset({"read", "glob", "grep", "list"})
+READ_TOOLS = frozenset({"read", "glob", "grep", "list", "external_directory"})
 
 
 class WorkerReadOnlyRule:

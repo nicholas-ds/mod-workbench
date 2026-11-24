@@ -65,8 +65,8 @@ class OpencodeHttpClient:
         return session_id in data
 
     async def permission_requests(self, session_id: str) -> list[dict]:
-        pending = cast(list[dict], await self._call("GET", "/api/permission/request", None))
-        return [item for item in pending if item.get("sessionID") == session_id]
+        path = f"/api/session/{session_id}/permission"
+        return cast(list[dict], await self._call("GET", path, None))
 
     async def answer_permission(
         self, session_id: str, request_id: str, allow: bool

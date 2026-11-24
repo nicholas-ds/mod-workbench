@@ -145,3 +145,11 @@ def test_send_uses_the_default_model_and_reports_job_start_and_end() -> None:
     h = asyncio.run(run())
     assert h.client.prompt_models == [DEFAULT_MODEL]
     assert h.ended == [("chat-a", "s-new", FINISHED, "")]
+
+
+def test_external_directory_inside_mods_is_read_only() -> None:
+    rule = WorkerReadOnlyRule()
+    inside = {"action": "external_directory", "resources": ["E:/repos/mods/StarfieldLogistics/*"]}
+    outside = {"action": "external_directory", "resources": ["C:/Windows/*"]}
+    assert rule.is_read_only(inside)
+    assert not rule.is_read_only(outside)

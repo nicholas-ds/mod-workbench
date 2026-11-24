@@ -180,12 +180,9 @@ async def test_is_active_checks_key_membership() -> None:
         await client.close()
 
 
-async def test_permission_requests_filters_by_session_id() -> None:
+async def test_permission_requests_use_the_session_route() -> None:
     seen: list[httpx.Request] = []
-    pending = [
-        {"id": "r1", "sessionID": "ses_1", "action": "edit", "resources": ["a"]},
-        {"id": "r2", "sessionID": "ses_2", "action": "bash", "resources": ["ls"]},
-    ]
+    pending = [{"id": "r1", "sessionID": "ses_1", "action": "edit", "resources": ["a"]}]
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
@@ -198,7 +195,7 @@ async def test_permission_requests_filters_by_session_id() -> None:
     finally:
         await client.close()
 
-    assert seen[0].url.path == "/api/permission/request"
+    assert seen[0].url.path == "/api/session/ses_1/permission"
     assert requests_for_session == [
         {"id": "r1", "sessionID": "ses_1", "action": "edit", "resources": ["a"]}
     ]
