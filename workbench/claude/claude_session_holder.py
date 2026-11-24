@@ -19,6 +19,7 @@ from workbench.chat.chat_job_book import ChatJobBook
 from workbench.chat.chat_job_store import ChatJobStore
 from workbench.claude.claude_job_recorder import ClaudeJobRecorder
 from workbench.claude.claude_sdk_translator import ClaudeSdkTranslator
+from workbench.claude.claude_turn_tracker import ClaudeTurnTracker, TurnMarker, TurnTrackerState
 from workbench.claude.cli_pid_file import CliPidFile
 from workbench.chat.session_id_store import SessionIdStore
 from workbench.chat.turn_book import TurnBook
@@ -42,6 +43,7 @@ class ClaudeSessionHolder:
         pid_file: CliPidFile,
         on_result: Callable[[str, ResultMessage], Awaitable[None]],
         idle_seconds: float = 300.0,
+        on_turn_marker: Callable[[str, TurnMarker], None] = lambda name, marker: None,
     ) -> None:
         self._client_factory = client_factory
         self._session_store = session_store
@@ -53,6 +55,9 @@ class ClaudeSessionHolder:
         self._pid_file = pid_file
         self._on_result = on_result
         self._idle_seconds = idle_seconds
+        self._on_turn_marker = on_turn_marker
+        self._turn_tracker = ClaudeTurnTracker()
+        self._turn_states: dict[str, TurnTrackerState] = {}
         self._clients: dict[str, ChatClient] = {}
         self._timers: dict[str, asyncio.Task[None]] = {}
         self._readers: dict[str, asyncio.Task[None]] = {}
@@ -80,6 +85,7 @@ class ClaudeSessionHolder:
         """Drop the timer, reader, client and pid file of one chat; safe to call twice."""
         self._cancel_timer(name)
         self._cancel_reader(name)
+        self._turn_states.pop(name, None)
         client = self._clients.pop(name, None)
         if client is None:
             return
@@ -131,12 +137,20 @@ class ClaudeSessionHolder:
                 if isinstance(message, ResultMessage):
                     await self._on_result(name, message)
                     self._start_timer(name)
+                self._track_turn(name, message)
         except asyncio.CancelledError:
             raise
         except Exception as error:
             self._failures[name] = str(error)
         finally:
             await self.close(name)
+
+    def _track_turn(self, name: str, message: object) -> None:
+        state = self._turn_states.get(name, TurnTrackerState())
+        advance = self._turn_tracker.advance(state, message)
+        self._turn_states[name] = advance.state
+        for marker in advance.markers:
+            self._on_turn_marker(name, marker)
 
     def _record_jobs(self, name: str, message: object) -> None:
         jobs = self._job_store.load(name)

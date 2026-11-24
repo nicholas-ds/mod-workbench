@@ -3,7 +3,7 @@
 The ClaudeSessionHolder keeps one client and one reader task per chat: the
 reader translates every stream message into the shared TurnBook. The turn
 lifecycle (pumps, queues, permission holds) lives in the base ChatBackend;
-this subclass sends the prompt, waits for the turn's ResultMessage and does
+this subclass sends the prompt, waits for the author turn's end marker and does
 the Claude SDK I/O: interrupt and the read views.
 """
 
@@ -27,6 +27,7 @@ from workbench.chat.chat_event import ChatEvent
 from workbench.chat.chat_history_loader import ChatHistoryLoader
 from workbench.chat.chat_job_book import ChatJobBook
 from workbench.chat.chat_job_store import ChatJobStore
+from workbench.claude.author_turn_gate import AuthorTurnGate
 from workbench.claude.claude_job_recorder import ClaudeJobRecorder
 from workbench.claude.claude_sdk_translator import ClaudeSdkTranslator
 from workbench.claude.claude_session_holder import ClaudeSessionHolder
@@ -84,13 +85,14 @@ class ClaudeChatBackend(ChatBackend):
         self._history_loader = history_loader
         self._slash_lister = slash_lister
         self._session_lister = session_lister
+        self._turn_gate = AuthorTurnGate()
         job_book = ChatJobBook()
         self._holder = ClaudeSessionHolder(
             client_factory, store, translator, book, job_book,
             job_store or ChatJobStore(None), ClaudeJobRecorder(job_book),
             pid_file or CliPidFile(None), self._finish_result, idle_seconds,
+            self._turn_gate.settle,
         )
-        self._turn_ends: dict[str, asyncio.Future[None]] = {}
         self._context_percent: dict[str, float] = {}
 
     @property
@@ -159,15 +161,14 @@ class ClaudeChatBackend(ChatBackend):
             if handoff:
                 self._announce_handoff(log, handoff)
             text = f"{handoff}\n\n{prompt}" if handoff else prompt
-            ended = asyncio.get_running_loop().create_future()
-            self._turn_ends[name] = ended
+            ended = self._turn_gate.expect(name)
             await self._holder.send(name, text)
             await self._wait_for_result(name, ended)
         except Exception:
             await self._holder.close(name)
             raise
         finally:
-            self._turn_ends.pop(name, None)
+            self._turn_gate.discard(name)
 
     async def _wait_for_result(self, name: str, ended: asyncio.Future[None]) -> None:
         waits: list[asyncio.Future[None] | asyncio.Task[None]] = [ended]
@@ -185,9 +186,6 @@ class ClaudeChatBackend(ChatBackend):
         client = self._holder.client_of(name)
         if client is not None:
             await self._remember_context_percent(name, client)
-        ended = self._turn_ends.get(name)
-        if ended is not None and not ended.done():
-            ended.set_result(None)
 
     async def _interrupt(self, name: str) -> None:
         client = self._holder.client_of(name)

@@ -28,7 +28,7 @@ from workbench.chat.session_id_store import SessionIdStore
 from workbench.chat.slash_command_lister import SlashCommandLister
 from workbench.chat.turn_book import TurnBook
 
-from runner_fakes import StubHistoryLoader, FakeSessionLister, make_result
+from runner_fakes import StubHistoryLoader, FakeSessionLister, make_echo, make_init, make_result
 
 
 class FakeToolContext:
@@ -43,10 +43,12 @@ class PermissionChatClient:
         self.permission_result: PermissionResult | None = None
         self._turn_ready = asyncio.Event()
         self._closed = False
+        self.last_prompt = ""
 
     async def connect(self) -> None: ...
 
     async def query(self, prompt: str) -> None:
+        self.last_prompt = prompt
         self._turn_ready.set()
 
     async def receive_messages(self) -> AsyncIterator[object]:
@@ -55,6 +57,8 @@ class PermissionChatClient:
             if self._closed:
                 return
             self._turn_ready.clear()
+            yield make_init()
+            yield make_echo(self.last_prompt)
             if self.can_use_tool is not None:
                 self.permission_result = await self.can_use_tool(
                     "Bash", {"command": "git status"}, FakeToolContext()

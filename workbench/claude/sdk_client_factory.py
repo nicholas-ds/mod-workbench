@@ -50,5 +50,6 @@ class SdkClientFactory:
             },
             disallowed_tools=[ASK_TOOL],
             max_buffer_size=MAX_STREAM_BYTES,
+            extra_args={"replay-user-messages": None},
         )
         return ClaudeSDKClient(options=options)

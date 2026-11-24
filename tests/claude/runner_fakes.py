@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
+from claude_agent_sdk import AssistantMessage, ResultMessage, SystemMessage, TextBlock, UserMessage
 
 from workbench.chat.chat_event import ChatEvent
 from workbench.claude.claude_sdk_translator import ClaudeSdkTranslator
@@ -43,6 +43,7 @@ class FakeChatClient:
         self.fail = fail
         self.stream_error: Exception | None = None
         self.calls: list[str] = []
+        self.last_prompt = ""
         self._turn_ready = asyncio.Event()
         self._closed = False
 
@@ -51,6 +52,7 @@ class FakeChatClient:
 
     async def query(self, prompt: str) -> None:
         self.calls.append(f"query:{prompt}")
+        self.last_prompt = prompt
         if self.fail:
             raise RuntimeError("boom")
         self._turn_ready.set()
@@ -63,6 +65,8 @@ class FakeChatClient:
             if self._closed:
                 return
             self._turn_ready.clear()
+            yield make_init()
+            yield make_echo(self.last_prompt)
             for message in self.messages:
                 yield message
 
@@ -105,6 +109,14 @@ def make_assistant(text: str) -> AssistantMessage:
     return AssistantMessage(content=[TextBlock(text=text)], model="m")
 
 
+def make_init() -> SystemMessage:
+    return SystemMessage(subtype="init", data={})
+
+
+def make_echo(prompt: str) -> UserMessage:
+    return UserMessage(content=prompt)
+
+
 def make_result(session_id: str) -> ResultMessage:
     return ResultMessage(
         subtype="success", duration_ms=1, duration_api_ms=1, is_error=False,
@@ -141,6 +153,7 @@ class HeldChatClient:
         self.release = release
         self.messages = messages
         self.calls: list[str] = []
+        self.last_prompt = ""
         self._turn_ready = asyncio.Event()
         self._closed = False
 
@@ -149,6 +162,7 @@ class HeldChatClient:
 
     async def query(self, prompt: str) -> None:
         self.calls.append(f"query:{prompt}")
+        self.last_prompt = prompt
         self._turn_ready.set()
 
     async def receive_messages(self) -> AsyncIterator[object]:
@@ -157,6 +171,8 @@ class HeldChatClient:
             if self._closed:
                 return
             self._turn_ready.clear()
+            yield make_init()
+            yield make_echo(self.last_prompt)
             yield make_assistant("hi")
             await self.release.wait()
             for message in self.messages:
