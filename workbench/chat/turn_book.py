@@ -67,6 +67,11 @@ class TurnBook:
     def take_holds(self, name: str) -> frozenset[str]:
         return frozenset(self._holds.pop(name, set()))
 
+    def take_all_holds(self) -> frozenset[str]:
+        held = frozenset().union(*self._holds.values())
+        self._holds.clear()
+        return held
+
     def enqueue(self, name: str, text: str) -> None:
         self._queued.setdefault(name, deque()).append(text)
 

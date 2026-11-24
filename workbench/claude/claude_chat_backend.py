@@ -106,7 +106,7 @@ class ClaudeChatBackend(ChatBackend):
             supports_resume=True,
         )
 
-    async def close(self) -> None:
+    async def _release_processes(self) -> None:
         await self._holder.close_all()
 
     def context_percent(self, name: str) -> float | None:

@@ -1,4 +1,4 @@
-"""Tests: the base close is a no-op; resolver close_all survives failures."""
+"""Tests: the base close denies open holds; resolver close_all survives failures."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from workbench.chat.turn_event_log import TurnEventLog
 
 
 class StubBackend(ChatBackend):
-    """Implements only the abstract surface; close stays the inherited no-op."""
+    """Implements only the abstract surface; close stays the inherited one."""
 
     @property
     def traits(self) -> BackendTraits:
@@ -77,9 +77,13 @@ def make_resolver(backends: dict[str, ChatBackend]) -> ChatBackendResolver:
     return ChatBackendResolver(backends, ChatBackendStore(None), NoHandoff())
 
 
-async def test_base_close_is_a_noop() -> None:
-    backend = StubBackend(TurnBook(), PendingPermissionStore())
+async def test_base_close_denies_open_holds() -> None:
+    book = TurnBook()
+    permissions = PendingPermissionStore()
+    backend = StubBackend(book, permissions)
+    book.hold("coder", permissions.hold())
     await backend.close()
+    assert permissions.open_ids() == ()
 
 
 async def test_close_all_closes_every_backend_once() -> None:

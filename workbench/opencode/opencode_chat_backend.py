@@ -77,7 +77,7 @@ class OpencodeChatBackend(ChatBackend):
             supports_resume=False,
         )
 
-    async def close(self) -> None:
+    async def _release_processes(self) -> None:
         """Stop the shared opencode serve child process."""
         self._server_process.stop()
 

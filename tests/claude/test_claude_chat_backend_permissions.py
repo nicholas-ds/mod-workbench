@@ -196,6 +196,22 @@ async def test_leaving_the_stream_keeps_open_requests() -> None:
     assert ChatEvent(KIND_TEXT, "done") in rest
 
 
+async def test_card_offered_between_turns_reaches_session_follower() -> None:
+    runner, factory, permissions = make_runner()
+    stream = runner.run("coder", ChatCommand(COMMAND_PROMPT, "hello"))
+    first = await stream.__anext__()
+    permissions.answer(first.detail, True)
+    tuple([event async for event in stream])
+    follower = runner.follow_session("coder", 0)
+    request = asyncio.create_task(factory.callbacks[0]("Bash", {}, FakeToolContext()))
+    card = (await follower.__anext__()).event
+    while card.kind != KIND_PERMISSION or card.detail == first.detail:
+        card = (await follower.__anext__()).event
+    assert permissions.open_ids() == (card.detail,)
+    await runner.close()
+    assert isinstance(await request, PermissionResultDeny)
+
+
 async def test_answered_request_never_alerts() -> None:
     calls: list[tuple[str, str]] = []
     runner, _factory, permissions = make_runner(

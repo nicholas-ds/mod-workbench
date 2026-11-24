@@ -105,7 +105,7 @@ class ChatBackend(ABC):
 
     async def stop(self, name: str) -> None:
         await self._interrupt(name)
-        self._deny_holds(name)
+        self._deny(self._book.take_holds(name))
 
     async def retire(self, name: str) -> None:
         """Kill a retired chat: stop its turn, drop its memory and queued text."""
@@ -114,6 +114,11 @@ class ChatBackend(ABC):
         self._book.drop_queue(name)
 
     async def close(self) -> None:
+        """Deny every open hold, then release backend-owned child processes."""
+        self._deny(self._book.take_all_holds())
+        await self._release_processes()
+
+    async def _release_processes(self) -> None:
         """Release backend-owned child processes; the base backend owns none."""
         return None
 
@@ -134,7 +139,6 @@ class ChatBackend(ABC):
             log.append(ChatEvent(kind=KIND_ERROR, text=str(exc)))
         finally:
             log.finish()
-            self._deny_holds(name)
             self._book.end(name)
             self._start_queued(name)
 
@@ -150,8 +154,8 @@ class ChatBackend(ABC):
         if text is not None:
             self._start_turn(name, text, announced=True)
 
-    def _deny_holds(self, name: str) -> None:
-        for request_id in self._book.take_holds(name):
+    def _deny(self, request_ids: frozenset[str]) -> None:
+        for request_id in request_ids:
             self._permissions.answer(request_id, False)
 
     @abstractmethod

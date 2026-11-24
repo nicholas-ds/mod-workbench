@@ -179,6 +179,31 @@ async def test_stop_interrupts_and_denies_holds() -> None:
     assert permissions.open_ids() == ()
 
 
+async def test_hold_opened_in_a_turn_stays_open_after_the_turn_ends() -> None:
+    gate = asyncio.Event()
+    permissions = SpyPermissions()
+    backend = FakeBackend(permissions=permissions, gate=gate)
+    stream = backend.run("coder", ChatCommand(COMMAND_PROMPT, "first"))
+    await stream.__anext__()
+    request_id = backend.add_hold("coder")
+    gate.set()
+    await collect(stream)
+    assert not backend.is_running("coder")
+    assert permissions.open_ids() == (request_id,)
+    await backend.stop("coder")
+    assert permissions.denied == [request_id]
+
+
+async def test_close_denies_open_holds_of_every_chat() -> None:
+    permissions = SpyPermissions()
+    backend = FakeBackend(permissions=permissions)
+    first = backend.add_hold("a")
+    second = backend.add_hold("b")
+    await backend.close()
+    assert sorted(permissions.denied) == sorted([first, second])
+    assert permissions.open_ids() == ()
+
+
 def test_backend_cannot_be_instantiated_without_abstract_methods() -> None:
     with pytest.raises(TypeError):
         ChatBackend(TurnBook(), PendingPermissionStore())
