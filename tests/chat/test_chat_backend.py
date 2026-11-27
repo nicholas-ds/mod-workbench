@@ -10,7 +10,7 @@ from workbench.chat.chat_command import COMMAND_CLEAR, COMMAND_PROMPT, ChatComma
 from workbench.chat.chat_event import (
     ChatEvent,
     KIND_ERROR,
-    KIND_NOTICE,
+    KIND_CLEARED,
     KIND_RESULT,
     KIND_TEXT,
     KIND_USER,
@@ -131,11 +131,19 @@ async def test_second_run_during_a_turn_yields_busy_error() -> None:
     assert tuple([event async for event in stream]) == (ChatEvent(KIND_RESULT),)
 
 
-async def test_clear_forgets_and_yields_notice() -> None:
+async def test_clear_forgets_and_yields_cleared() -> None:
     backend = FakeBackend()
     events = await collect(backend.run("coder", ChatCommand(COMMAND_CLEAR, "")))
-    assert events == (ChatEvent(KIND_NOTICE, "Chat cleared."),)
+    assert events == (ChatEvent(KIND_CLEARED, "Chat cleared."),)
     assert backend.forgotten == ["coder"]
+
+
+async def test_clear_posts_cleared_to_session_followers() -> None:
+    backend = FakeBackend()
+    await collect(backend.run("coder", ChatCommand(COMMAND_CLEAR, "")))
+    follower = backend.follow_session("coder", -1)
+    sequenced = await asyncio.wait_for(follower.__anext__(), timeout=1)
+    assert sequenced.event == ChatEvent(KIND_CLEARED, "Chat cleared.")
 
 
 async def test_submit_while_running_queues_and_runs_after() -> None:

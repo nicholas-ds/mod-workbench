@@ -97,14 +97,17 @@ export class ChatSession {
     if (isNew || event.job_state !== "running") this._syncRunning(name);
   }
 
+  // The server owns the turn state. A notice or a clear also arrives between
+  // turns, so an event kind alone never proves that a turn started.
   _trackRunning(name, event) {
     if (event.kind === "result") this._transcripts.setRunning(name, false);
     else if (!JobTranscript.isJobEvent(event) && !this._transcripts.isRunning(name)) {
-      this._transcripts.setRunning(name, true);
+      this._syncRunning(name);
     }
   }
 
   _apply(name, event) {
+    if (event.kind === "cleared") this._transcripts.clear(name);
     if (event.kind === "permission-settled") {
       this._transcripts.settle(name, event.detail, event.text);
       return;

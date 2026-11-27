@@ -9,7 +9,7 @@ from workbench.chat.chat_command import COMMAND_CLEAR, COMMAND_PROMPT, ChatComma
 from workbench.chat.chat_event import (
     ChatEvent,
     KIND_ERROR,
-    KIND_NOTICE,
+    KIND_CLEARED,
     KIND_RESULT,
     KIND_TEXT,
 )
@@ -32,7 +32,7 @@ async def test_clear_forgets_session_and_stops_the_orphan(tmp_path: Path) -> Non
     store.save("coder", "s-old")
     runner, factory = make_backend([Poll(False)], store)
     events = await collect(runner, "coder", ChatCommand(COMMAND_CLEAR, ""))
-    assert events == (ChatEvent(kind=KIND_NOTICE, text="Chat cleared."),)
+    assert events == (ChatEvent(kind=KIND_CLEARED, text="Chat cleared."),)
     assert store.load("coder") == ""
     # Clear retires the chat: the stored orphaned session is interrupted.
     assert factory.clients[0].interrupts == ["s-old"]

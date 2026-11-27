@@ -7,7 +7,7 @@ from workbench.chat.chat_command import COMMAND_CLEAR, COMMAND_PROMPT, ChatComma
 from workbench.chat.chat_event import (
     ChatEvent,
     KIND_ERROR,
-    KIND_NOTICE,
+    KIND_CLEARED,
     KIND_RESULT,
     KIND_TEXT,
 )
@@ -88,7 +88,7 @@ async def test_clear_forgets_session_id_and_disconnects(tmp_path: Path) -> None:
 async def test_clear_notice_event() -> None:
     runner, _factory = make_runner(SessionIdStore(None))
     events = await collect(runner, "coder", ChatCommand(COMMAND_CLEAR, ""))
-    assert events == (ChatEvent(KIND_NOTICE, "Chat cleared."),)
+    assert events == (ChatEvent(KIND_CLEARED, "Chat cleared."),)
 
 
 async def test_stop_interrupts_client() -> None:

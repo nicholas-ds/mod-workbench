@@ -6,6 +6,7 @@ from pathlib import Path
 from workbench.chat.chat_command import COMMAND_CLEAR, COMMAND_PROMPT, ChatCommand
 from workbench.chat.chat_event import (
     KIND_ERROR,
+    KIND_CLEARED,
     KIND_NOTICE,
     KIND_RESULT,
     KIND_TEXT,
@@ -89,11 +90,12 @@ async def test_clear_drops_a_queued_text() -> None:
     assert await stream.__anext__() == ChatEvent(KIND_TEXT, "hi")
     await runner.submit("coder", "queued")
     notice = await collect(runner, "coder", ChatCommand(COMMAND_CLEAR, ""))
-    assert notice == (ChatEvent(KIND_NOTICE, "Chat cleared."),)
+    assert notice == (ChatEvent(KIND_CLEARED, "Chat cleared."),)
     release.set()
     error = ChatEvent(KIND_ERROR, "The Claude session ended before the turn finished.")
     closed = ChatEvent(KIND_NOTICE, "Session closed.")
-    assert tuple([event async for event in stream]) == (closed, error)
+    cleared = ChatEvent(KIND_CLEARED, "Chat cleared.")
+    assert tuple([event async for event in stream]) == (closed, cleared, error)
     assert not runner.is_running("coder")
     assert len(factory.clients) == 1
     assert factory.clients[0].calls == [

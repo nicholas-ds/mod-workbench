@@ -46,7 +46,7 @@ def test_clear_text_retires_the_chat_and_answers_a_notice(tmp_path: Path) -> Non
     client, fakes, _ = make_chat_client(tmp_path)
     response = client.post("/api/chat/main", json={"text": "/clear"})
     assert sse_events(response.text) == [
-        {"kind": "notice", "text": "Chat cleared.", "tool_name": "", "detail": "", **NO_JOB}]
+        {"kind": "cleared", "text": "Chat cleared.", "tool_name": "", "detail": "", **NO_JOB}]
     assert fakes["claude"].retired == ["main"]
 
 

@@ -15,7 +15,8 @@ export class TranscriptItemMapper {
       case "permission": return { kind: "permission", text: event.text, detail: event.detail };
       case "error": return { kind: "error", text: event.text };
       case "handoff": return { kind: "handoff", text: event.text };
-      case "notice": return { kind: "notice", text: event.text };
+      case "notice":
+      case "cleared": return { kind: "notice", text: event.text };
       default: return null;
     }
   }

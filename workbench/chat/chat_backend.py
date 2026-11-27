@@ -18,7 +18,7 @@ from workbench.chat.chat_event import (
     ChatEvent,
     KIND_ERROR,
     KIND_HANDOFF,
-    KIND_NOTICE,
+    KIND_CLEARED,
     KIND_PERMISSION,
     KIND_PERMISSION_SETTLED,
     KIND_USER,
@@ -74,7 +74,9 @@ class ChatBackend(ABC):
     async def run(self, name: str, command: ChatCommand) -> AsyncIterator[ChatEvent]:
         if command.kind == COMMAND_CLEAR:
             await self.retire(name)
-            yield ChatEvent(kind=KIND_NOTICE, text="Chat cleared.")
+            cleared = ChatEvent(kind=KIND_CLEARED, text="Chat cleared.")
+            self._book.offer(name, cleared)
+            yield cleared
             return
         if self._book.is_running(name):
             yield ChatEvent(kind=KIND_ERROR, text="A turn is already running.")
