@@ -4,10 +4,10 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from workbench.panes.pane_sender import PaneSender
+from workbench.panes.pane_sender import PaneSender, WmuxPaneSender
 from workbench.server.workbench_parts import WorkbenchParts
 
-SILENT_PANE_SENDER = PaneSender(lambda args: 0)
+SILENT_PANE_SENDER = WmuxPaneSender(lambda args: 0)
 
 MOD_TOML = """\
 name = "CityMod"

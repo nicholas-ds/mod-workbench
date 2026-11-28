@@ -3,7 +3,7 @@ from pathlib import Path
 
 from workbench.panes.message_writer import MessageContext
 from workbench.panes.pane_registry import OrchestratorPane
-from workbench.panes.pane_sender import PaneMessageFormatter, PaneSender
+from workbench.panes.pane_sender import PaneMessageFormatter, WmuxPaneSender
 
 PANE = OrchestratorPane(surface="surf-1")
 
@@ -22,7 +22,7 @@ class FakeRunner:
 
 def test_send_runs_send_then_enter_commands() -> None:
     runner = FakeRunner(code=0)
-    assert PaneSender(runner).send(PANE, "hello") is True
+    assert WmuxPaneSender(runner).send(PANE, "hello") is True
     assert runner.commands == [
         ["wmux", "send", "--surface", "surf-1", "hello"],
         ["wmux", "send-key", "Enter", "--surface", "surf-1"],
@@ -31,12 +31,12 @@ def test_send_runs_send_then_enter_commands() -> None:
 
 def test_send_flattens_newlines_tabs_and_edges() -> None:
     runner = FakeRunner(code=0)
-    PaneSender(runner).send(PANE, " one\ntwo\tthree ")
+    WmuxPaneSender(runner).send(PANE, " one\ntwo\tthree ")
     assert runner.commands[0][-1] == "one two three"
 
 
 def test_send_is_false_when_send_command_fails() -> None:
-    assert PaneSender(FakeRunner(code=1)).send(PANE, "hello") is False
+    assert WmuxPaneSender(FakeRunner(code=1)).send(PANE, "hello") is False
 
 
 def test_send_is_false_when_enter_command_fails() -> None:
@@ -45,7 +45,7 @@ def test_send_is_false_when_enter_command_fails() -> None:
     def runner(args: list[str]) -> int:
         return next(codes)
 
-    assert PaneSender(runner).send(PANE, "hello") is False
+    assert WmuxPaneSender(runner).send(PANE, "hello") is False
 
 
 def test_formatter_omits_missing_fields() -> None:

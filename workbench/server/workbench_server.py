@@ -11,7 +11,7 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI
 
-from workbench.panes.pane_sender import PaneSender
+from workbench.panes.pane_sender_resolver import PaneSenderResolver
 
 from workbench.boards.alerts import NewBoardTracker, ToastNotifier, ToastSourceDetector
 from workbench.core.watch import FileChangeWatcher
@@ -31,7 +31,7 @@ class WorkbenchServer:
 
     def _app(self) -> FastAPI:
         roots = RootEnv(ROOTS_ENV, DEFAULT_ROOTS).read()
-        parts = WorkbenchParts(PaneSender())
+        parts = WorkbenchParts(PaneSenderResolver().resolve())
         app = parts.factory.create_app(roots)
         extra_jobs: Sequence[BackgroundJob] = getattr(app.state, "background_jobs", [])
         jobs: list[BackgroundJob] = [AlertJob(self._alerter(parts, roots)), *extra_jobs]

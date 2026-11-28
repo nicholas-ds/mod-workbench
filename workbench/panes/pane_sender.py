@@ -1,10 +1,11 @@
-"""Send one author message line into a wmux pane."""
+"""Send one author message line into an agent terminal pane."""
 
 from __future__ import annotations
 
 import os
 import shutil
 import subprocess
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,18 +71,36 @@ class PaneMessageFormatter:
                        if value is not None)
 
 
-class PaneSender:
-    """Type one line into a wmux pane with send and send-key commands."""
+class PaneSender(ABC):
+    """Type one flattened line into an agent pane, then press Enter."""
 
     def __init__(self, run: Runner = subprocess_runner) -> None:
         self._run = run
 
     def send(self, pane: OrchestratorPane, text: str) -> bool:
         line = self._flat_line(text)
-        typed = self._run(["wmux", "send", "--surface", pane.surface, line])
-        entered = self._run(["wmux", "send-key", "Enter", "--surface", pane.surface])
+        typed = self._run(self._type_line(pane.surface, line))
+        entered = self._run(self._press_enter(pane.surface))
         return typed == 0 and entered == 0
+
+    @abstractmethod
+    def _type_line(self, surface: str, line: str) -> list[str]:
+        """Build the command that types one literal line into the pane."""
+
+    @abstractmethod
+    def _press_enter(self, surface: str) -> list[str]:
+        """Build the command that presses Enter in the pane."""
 
     @staticmethod
     def _flat_line(text: str) -> str:
         return text.replace("\n", " ").replace("\t", " ").strip()
+
+
+class WmuxPaneSender(PaneSender):
+    """Type one line into a wmux pane with send and send-key commands."""
+
+    def _type_line(self, surface: str, line: str) -> list[str]:
+        return ["wmux", "send", "--surface", surface, line]
+
+    def _press_enter(self, surface: str) -> list[str]:
+        return ["wmux", "send-key", "Enter", "--surface", surface]
