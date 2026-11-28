@@ -13,6 +13,7 @@ from workbench.chat.permission_card_builder import PermissionCardBuilder
 from workbench.opencode.worker_client_provider import WorkerClientProvider
 from workbench.opencode.worker_dispatch import WorkerDispatch
 from workbench.opencode.worker_read_only_rule import WorkerReadOnlyRule
+from workbench.server.serve_settings import DEFAULT_ROOTS
 from workbench.web.worker_chat_port import WorkerChatPort
 
 
@@ -30,7 +31,8 @@ class WorkerAssembly:
     ) -> WorkerDispatch:
         port = WorkerChatPort(resolver, directory, ledger, clock_ms)
         return WorkerDispatch(
-            WorkerClientProvider(server_file).get, permissions, cards, WorkerReadOnlyRule(),
+            WorkerClientProvider(server_file).get, permissions, cards,
+            WorkerReadOnlyRule(DEFAULT_ROOTS),
             port.emit, port.notify, now,
             on_start=port.job_started, on_end=port.job_ended,
         )

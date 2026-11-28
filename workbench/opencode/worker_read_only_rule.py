@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 READ_ONLY_COMMANDS = frozenset({
     "rg", "grep", "Select-String", "Get-Content", "cat", "head", "tail", "ls",
     "Get-ChildItem", "ForEach-Object", "Where-Object", "Measure-Object",
@@ -20,8 +22,9 @@ READ_TOOLS = frozenset({"read", "glob", "grep", "list", "external_directory"})
 class WorkerReadOnlyRule:
     """Pure rule: bash read-only commands and read tools inside the allowed root."""
 
-    def __init__(self, allowed_root: str = "E:/repos/mods") -> None:
-        self._allowed_root = allowed_root.rstrip("/").lower()
+    def __init__(self, allowed_root: str) -> None:
+        self._allowed_root = os.path.normcase(allowed_root)
+        self._root_prefix = os.path.normcase(allowed_root.rstrip("/\\") + "/")
 
     def is_read_only(self, request: dict) -> bool:
         action = str(request.get("action", ""))
@@ -33,8 +36,8 @@ class WorkerReadOnlyRule:
         return False
 
     def _is_inside_root(self, resource: str) -> bool:
-        path = resource.replace("\\", "/").lower()
-        return path == self._allowed_root or path.startswith(self._allowed_root + "/")
+        path = os.path.normcase(resource)
+        return path == self._allowed_root or path.startswith(self._root_prefix)
 
     def _is_read_only_command(self, pattern: str) -> bool:
         words = pattern.split()

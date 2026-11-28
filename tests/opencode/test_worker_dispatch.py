@@ -11,6 +11,7 @@ from workbench.opencode.worker_dispatch import (
 from workbench.opencode.worker_read_only_rule import WorkerReadOnlyRule
 
 BASE = idle_msg("m0")
+MODS_ROOT = "E:/repos/mods"
 
 
 class Harness:
@@ -23,7 +24,8 @@ class Harness:
         self.time = 0.0
         self.permissions = PendingPermissionStore()
         self.dispatch = WorkerDispatch(
-            self._client, self.permissions, PermissionCardBuilder(), WorkerReadOnlyRule(),
+            self._client, self.permissions, PermissionCardBuilder(),
+            WorkerReadOnlyRule(MODS_ROOT),
             lambda chat, event: self.events.append((chat, event)), self._notify,
             lambda: self.time, self._sleep,
             on_start=lambda chat, session: self.started.append((chat, session)),
@@ -148,7 +150,7 @@ def test_send_uses_the_default_model_and_reports_job_start_and_end() -> None:
 
 
 def test_external_directory_inside_mods_is_read_only() -> None:
-    rule = WorkerReadOnlyRule()
+    rule = WorkerReadOnlyRule(MODS_ROOT)
     inside = {"action": "external_directory", "resources": ["E:/repos/mods/StarfieldLogistics/*"]}
     outside = {"action": "external_directory", "resources": ["C:/Windows/*"]}
     assert rule.is_read_only(inside)
