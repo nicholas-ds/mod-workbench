@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import subprocess
+import sys
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -39,14 +39,14 @@ class ServerControlFactory:
         self._sleep = sleep
 
     def build(self, repo_root: Path) -> ServerControlCommand:
-        """Return the command wired to the repo's status folder and venv."""
+        """Return the command wired to the repo's status folder and this interpreter."""
         pid_file = ServerPidFile(repo_root / "status" / "workbench_server.json")
         log_path = repo_root / "status" / "workbench_server.log"
-        python_exe = repo_root / ".venv" / "Scripts" / "python.exe"
+        python_exe = Path(sys.executable)
         return ServerControlCommand(
             prober=ServerProber(pid_file, PidAliveCheck(), PortAnswerCheck()),
             launcher=DetachedServerLauncher(python_exe, log_path),
-            stopper=ServerStopper(pid_file, self._run_command),
+            stopper=ServerStopper(pid_file),
             pid_file=pid_file,
             working_dir=repo_root,
             now=self._clock,
@@ -61,6 +61,3 @@ class ServerControlFactory:
                 return True
             self._sleep(self.POLL_SECONDS)
         return False
-
-    def _run_command(self, command: list[str]) -> int:
-        return subprocess.run(command, capture_output=True).returncode

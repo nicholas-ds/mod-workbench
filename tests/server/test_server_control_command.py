@@ -32,7 +32,20 @@ class FakeWaiter:
         return self.up
 
 
-def _command(tmp_path: Path, running: bool = False, up: bool = True, stop_code: int = 0,
+class FakeStopper:
+    """Record stop_tree calls and return a preset outcome."""
+
+    def __init__(self, stopped: bool) -> None:
+        self.stopped = stopped
+
+    def stop_tree(self, pid: int) -> bool:
+        return True
+
+    def is_alive(self, pid: int) -> bool:
+        return not self.stopped
+
+
+def _command(tmp_path: Path, running: bool = False, up: bool = True, stopped: bool = True,
              ) -> tuple[ServerControlCommand, ServerPidFile, FakeLauncher, FakeWaiter]:
     pid_file = ServerPidFile(tmp_path / "server.json")
     if running:
@@ -40,7 +53,7 @@ def _command(tmp_path: Path, running: bool = False, up: bool = True, stop_code: 
     launcher, waiter = FakeLauncher(), FakeWaiter(up)
     command = ServerControlCommand(
         ServerProber(pid_file, lambda _pid: True, lambda _port: True),
-        launcher, ServerStopper(pid_file, lambda _cmd: stop_code), pid_file, tmp_path,
+        launcher, ServerStopper(pid_file, FakeStopper(stopped)), pid_file, tmp_path,
         now=lambda: "2026-11-23T10:00:00", wait_until_up=waiter)
     return command, pid_file, launcher, waiter
 
@@ -71,7 +84,7 @@ def test_stop_reports_stopped_then_not_running(tmp_path: Path) -> None:
     command, pid_file, _l, _w = _command(tmp_path, running=True)
 
     assert command.stop() == "stopped" and pid_file.read() is None
-    failing, _p, _l, _w = _command(tmp_path / "second", running=True, stop_code=1)
+    failing, _p, _l, _w = _command(tmp_path / "second", running=True, stopped=False)
     assert failing.stop() == "not running"
 
 

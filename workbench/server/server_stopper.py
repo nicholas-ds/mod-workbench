@@ -1,9 +1,8 @@
-"""Kill the recorded server process tree with taskkill."""
+"""Stop the recorded server process tree."""
 
 from __future__ import annotations
 
-from typing import Callable
-
+from workbench.core.process_probe import ProcessProbe
 from workbench.server.server_pid_file import ServerPidFile
 
 
@@ -13,18 +12,18 @@ class ServerStopper:
     def __init__(
         self,
         pid_file: ServerPidFile,
-        run_command: Callable[[list[str]], int],
+        probe: ProcessProbe = ProcessProbe(),
     ) -> None:
         self._pid_file = pid_file
-        self._run_command = run_command
+        self._probe = probe
 
     def stop(self) -> bool:
         """Kill the recorded pid tree; True when killed or already gone."""
         record = self._pid_file.read()
         if record is None:
             return False
-        code = self._run_command(["taskkill", "/PID", str(record.pid), "/T", "/F"])
-        if code in (0, 128):
-            self._pid_file.remove()
-            return True
-        return False
+        self._probe.stop_tree(record.pid)
+        if self._probe.is_alive(record.pid):
+            return False
+        self._pid_file.remove()
+        return True

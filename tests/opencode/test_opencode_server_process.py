@@ -1,11 +1,27 @@
 """Tests for the OpenCode server process edge (no real opencode runs)."""
 
 import json
-import os
 import sys
 from pathlib import Path
 
 from workbench.opencode.opencode_server_process import OpencodeServerProcess, parse_listen_url
+
+PID = 987_654_321
+
+
+class FakeProbe:
+    """Reports fixed liveness and records stop_tree calls."""
+
+    def __init__(self, alive: bool = True) -> None:
+        self.alive = alive
+        self.stopped: list[int] = []
+
+    def is_alive(self, pid: int) -> bool:
+        return self.alive
+
+    def stop_tree(self, pid: int) -> bool:
+        self.stopped.append(pid)
+        return True
 
 
 def write_state(path: Path, pid: int, url: str, password: str) -> None:
@@ -19,35 +35,35 @@ def test_reuse_returns_url_and_password_from_state_file(
     tmp_path: Path, monkeypatch
 ) -> None:
     state_path = tmp_path / "status" / "opencode_server.json"
-    write_state(state_path, os.getpid(), "http://127.0.0.1:40999", "pw123")
+    write_state(state_path, PID, "http://127.0.0.1:40999", "pw123")
     monkeypatch.setattr(
         OpencodeServerProcess, "_url_answers", lambda self, url, password: True
     )
-    process = OpencodeServerProcess(state_path, exe="opencode-must-not-run")
+    probe = FakeProbe(alive=True)
+    process = OpencodeServerProcess(state_path, exe="opencode-must-not-run", probe=probe)
     assert process.ensure(tmp_path) == ("http://127.0.0.1:40999", "pw123")
+    assert probe.stopped == []
 
 
 def test_dead_pid_starts_a_new_server(tmp_path: Path, monkeypatch) -> None:
     state_path = tmp_path / "opencode_server.json"
-    write_state(state_path, 999_999_999, "http://127.0.0.1:40999", "pw123")
+    write_state(state_path, PID, "http://127.0.0.1:40999", "pw123")
     monkeypatch.setattr(
         OpencodeServerProcess,
         "_start",
         lambda self, cwd: ("http://127.0.0.1:42222", "fresh"),
     )
-    process = OpencodeServerProcess(state_path, exe="opencode-must-not-run")
+    probe = FakeProbe(alive=False)
+    process = OpencodeServerProcess(state_path, exe="opencode-must-not-run", probe=probe)
     assert process.ensure(tmp_path) == ("http://127.0.0.1:42222", "fresh")
 
 
-def test_stop_kills_pid_and_deletes_state(tmp_path: Path, monkeypatch) -> None:
+def test_stop_stops_pid_tree_and_deletes_state(tmp_path: Path) -> None:
     state_path = tmp_path / "opencode_server.json"
-    write_state(state_path, os.getpid(), "http://127.0.0.1:40999", "pw123")
-    killed: list[int] = []
-    monkeypatch.setattr(
-        OpencodeServerProcess, "_kill", lambda self, pid: killed.append(pid)
-    )
-    OpencodeServerProcess(state_path).stop()
-    assert killed == [os.getpid()]
+    write_state(state_path, PID, "http://127.0.0.1:40999", "pw123")
+    probe = FakeProbe(alive=True)
+    OpencodeServerProcess(state_path, exe="opencode-must-not-run", probe=probe).stop()
+    assert probe.stopped == [PID]
     assert not state_path.exists()
 
 

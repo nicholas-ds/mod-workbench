@@ -11,16 +11,14 @@ raises: any error yields no workers.
 from __future__ import annotations
 
 import json
-import subprocess
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.request import urlopen
 
-_TASKLIST_COMMAND = ["tasklist", "/FI", "IMAGENAME eq opencode.exe",
-                     "/FO", "CSV", "/NH"]
-_NETSTAT_COMMAND = ["netstat", "-ano", "-p", "tcp"]
-_SUBPROCESS_TIMEOUT_SECONDS = 5.0
+from workbench.core.process_probe import ProcessProbe
+
 _HTTP_TIMEOUT_SECONDS = 1.5
 _ACTIVE_SECONDS = 180.0
 
@@ -40,51 +38,15 @@ class WorkerCounts:
 class OpencodePortFinder:
     """Find the localhost TCP ports where `opencode serve` processes listen."""
 
+    def __init__(self, probe: ProcessProbe = ProcessProbe()) -> None:
+        self._probe = probe
+
     def find(self) -> list[int]:
-        try:
-            tasklist_text = self._run(_TASKLIST_COMMAND)
-            netstat_text = self._run(_NETSTAT_COMMAND)
-        except Exception:
-            return []
-        worker_pids = self._worker_pids(tasklist_text)
-        listening = self._listening_ports(netstat_text)
-        return sorted({port for port, pid in listening if pid in worker_pids})
-
-    def _run(self, command: list[str]) -> str:
-        completed = subprocess.run(command, capture_output=True, text=True,
-                                   timeout=_SUBPROCESS_TIMEOUT_SECONDS)
-        return completed.stdout
-
-    def _worker_pids(self, tasklist_text: str) -> set[int]:
-        pids: set[int] = set()
-        for line in tasklist_text.splitlines():
-            fields = [field.strip().strip('"') for field in line.split('","')]
-            if len(fields) < 2 or fields[0].lower() != "opencode.exe":
-                continue
-            try:
-                pids.add(int(fields[1]))
-            except ValueError:
-                continue
-        return pids
-
-    def _listening_ports(self, netstat_text: str) -> list[tuple[int, int]]:
-        entries: list[tuple[int, int]] = []
-        for line in netstat_text.splitlines():
-            fields = line.split()
-            if len(fields) != 5 or fields[0] != "TCP" or fields[3] != "LISTENING":
-                continue
-            port = self._port_of(fields[1])
-            if port is None:
-                continue
-            entries.append((port, int(fields[4])))
-        return entries
-
-    def _port_of(self, address: str) -> int | None:
-        _, _, tail = address.rpartition(":")
-        try:
-            return int(tail)
-        except ValueError:
-            return None
+        worker_pids = self._probe.find_by_name("opencode")
+        ports: set[int] = set()
+        for pid in worker_pids:
+            ports.update(self._probe.listening_ports(pid))
+        return sorted(ports)
 
 
 class OpencodeSessionClient:
@@ -186,9 +148,9 @@ class BusyWorkerCounter:
         normal = self._normalise(directory)
         for repo in repos:
             repo_normal = self._normalise(repo)
-            if normal == repo_normal or normal.startswith(repo_normal + "\\"):
+            if normal == repo_normal or normal.startswith(repo_normal + os.sep):
                 return repo
         return None
 
     def _normalise(self, path: str) -> str:
-        return path.replace("/", "\\").rstrip("\\").lower()
+        return os.path.normcase(os.path.normpath(path))

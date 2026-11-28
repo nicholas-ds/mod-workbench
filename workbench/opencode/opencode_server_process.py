@@ -11,21 +11,19 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
-import sys
 import time
 from pathlib import Path
 from uuid import uuid4
 
 import httpx
 
+from workbench.core.process_probe import ProcessProbe
+
 _LISTEN_PATTERN = re.compile(r"listening on \(?(https?://[^\s)]+)")
 _START_TIMEOUT_SECONDS = 20.0
 _POLL_SECONDS = 0.25
 _ANSWER_TIMEOUT_SECONDS = 2.0
-_STILL_ACTIVE = 259  # Windows STILL_ACTIVE exit code
-_QUERY_LIMITED = 0x1000  # Windows PROCESS_QUERY_LIMITED_INFORMATION
 _NPM_EXE = Path("AppData/Roaming/npm/node_modules/@opencode/cli/bin/opencode.exe")
 
 
@@ -50,9 +48,11 @@ def parse_listen_url(text: str) -> str | None:
 class OpencodeServerProcess:
     """Own the single opencode serve subprocess; reuse it while it lives."""
 
-    def __init__(self, state_path: Path, exe: str | None = None) -> None:
+    def __init__(self, state_path: Path, exe: str | None = None,
+                 probe: ProcessProbe = ProcessProbe()) -> None:
         self._state_path = state_path
         self._exe = exe if exe else resolve_opencode_exe()
+        self._probe = probe
 
     def ensure(self, cwd: Path) -> tuple[str, str]:
         """Return (url, password); start a server when no live one is recorded."""
@@ -138,29 +138,7 @@ class OpencodeServerProcess:
         return 200 <= response.status_code < 300
 
     def _kill(self, pid: int) -> None:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except OSError:
-            pass
+        self._probe.stop_tree(pid)
 
-    @staticmethod
-    def _pid_alive(pid: int) -> bool:
-        if sys.platform != "win32":
-            try:
-                os.kill(pid, 0)
-            except OSError:
-                return False
-            return True
-        import ctypes
-        from ctypes import wintypes  # kept local: wintypes is Windows-only
-
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(_QUERY_LIMITED, False, pid)
-        if not handle:
-            return False
-        try:
-            code = wintypes.DWORD()
-            ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
-            return bool(ok) and code.value == _STILL_ACTIVE
-        finally:
-            kernel32.CloseHandle(handle)
+    def _pid_alive(self, pid: int) -> bool:
+        return self._probe.is_alive(pid)

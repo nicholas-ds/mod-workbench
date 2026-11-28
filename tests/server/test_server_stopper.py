@@ -1,4 +1,6 @@
-"""Tests for ServerStopper with a fake run_command callable."""
+"""Tests for ServerStopper with a fake process probe."""
+
+from __future__ import annotations
 
 from pathlib import Path
 
@@ -7,52 +9,48 @@ from workbench.server.server_record import ServerRecord
 from workbench.server.server_stopper import ServerStopper
 
 
-class FakeRunner:
-    """Record the commands run and return a preset exit code."""
+class FakeProbe:
+    """Record stop_tree calls; report the pid alive afterwards when told to."""
 
-    def __init__(self, code: int) -> None:
-        self.code = code
-        self.commands: list[list[str]] = []
+    def __init__(self, survives: bool) -> None:
+        self.survives = survives
+        self.pids: list[int] = []
 
-    def __call__(self, command: list[str]) -> int:
-        self.commands.append(command)
-        return self.code
+    def stop_tree(self, pid: int) -> bool:
+        self.pids.append(pid)
+        return True
+
+    def is_alive(self, pid: int) -> bool:
+        return self.survives
 
 
-def _stopper(tmp_path: Path, code: int) -> tuple[ServerPidFile, FakeRunner]:
+def _stopper(tmp_path: Path, survives: bool) -> tuple[ServerPidFile, FakeProbe]:
     pid_file = ServerPidFile(tmp_path / "server.json")
     pid_file.write(ServerRecord(pid=100, port=8760, started="2026-11-23T10:00:00"))
-    runner = FakeRunner(code)
-    return pid_file, runner
+    probe = FakeProbe(survives)
+    return pid_file, probe
 
 
 def test_stop_returns_false_when_no_record(tmp_path: Path) -> None:
     pid_file = ServerPidFile(tmp_path / "server.json")
-    runner = FakeRunner(0)
+    probe = FakeProbe(False)
 
-    assert ServerStopper(pid_file, runner).stop() is False
-    assert runner.commands == []
+    assert ServerStopper(pid_file, probe).stop() is False
+    assert probe.pids == []
 
 
-def test_stop_kills_tree_and_removes_pid_file_on_zero(tmp_path: Path) -> None:
-    pid_file, runner = _stopper(tmp_path, code=0)
+def test_stop_kills_tree_and_removes_pid_file_when_gone_afterwards(tmp_path: Path) -> None:
+    pid_file, probe = _stopper(tmp_path, survives=False)
 
-    assert ServerStopper(pid_file, runner).stop() is True
-    assert runner.commands == [["taskkill", "/PID", "100", "/T", "/F"]]
+    assert ServerStopper(pid_file, probe).stop() is True
+    assert probe.pids == [100]
     assert pid_file.read() is None
 
 
-def test_stop_accepts_128_as_already_gone(tmp_path: Path) -> None:
-    pid_file, runner = _stopper(tmp_path, code=128)
+def test_stop_keeps_pid_file_when_the_process_survives(tmp_path: Path) -> None:
+    pid_file, probe = _stopper(tmp_path, survives=True)
 
-    assert ServerStopper(pid_file, runner).stop() is True
-    assert pid_file.read() is None
-
-
-def test_stop_keeps_pid_file_on_other_exit_code(tmp_path: Path) -> None:
-    pid_file, runner = _stopper(tmp_path, code=1)
-
-    assert ServerStopper(pid_file, runner).stop() is False
-    assert runner.commands == [["taskkill", "/PID", "100", "/T", "/F"]]
+    assert ServerStopper(pid_file, probe).stop() is False
+    assert probe.pids == [100]
     record = pid_file.read()
     assert record is not None and record.pid == 100

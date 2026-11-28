@@ -1,4 +1,4 @@
-"""Tests for worker_scanner: port parsing, mapping to repos, active vs stalled, caching."""
+"""Tests for worker_scanner: port finding, mapping to repos, active vs stalled, caching."""
 
 from __future__ import annotations
 
@@ -9,25 +9,7 @@ from workbench.agents.worker_scanner import (
     OpencodeSessionClient,
     WorkerCounts,
 )
-
-TASKLIST_TEXT = (
-    '\r\n'
-    '"opencode.exe","23504","Console","1","45,012 K"\r\n'
-    '"opencode.exe","77","Console","1","12 K"\r\n'
-    '"explorer.exe","4100","Console","1","90,000 K"\r\n'
-)
-
-NETSTAT_TEXT = (
-    '\r\n'
-    'Active Connections\r\n'
-    '\r\n'
-    '  Proto  Local Address          Foreign Address        State           PID\r\n'
-    '  TCP    127.0.0.1:4096         0.0.0.0:0              LISTENING       23504\r\n'
-    '  TCP    127.0.0.1:5050         0.0.0.0:0              LISTENING       4100\r\n'
-    '  TCP    [::]:4096              [::]:0                 LISTENING       23504\r\n'
-    '  TCP    127.0.0.1:4096         1.2.3.4:5555           ESTABLISHED     23504\r\n'
-    '  UDP    127.0.0.1:1900         *:*                                    4100\r\n'
-)
+from workbench.core.process_probe import ProcessProbe
 
 NOW_MS = 1_000_000_000_000
 ACTIVE_MS = 180 * 1000
@@ -46,15 +28,41 @@ class FakeClock:
         self.now += seconds
 
 
+class FakeProbe:
+    """Reports fixed opencode pids and their listening ports."""
+
+    def __init__(self, pids: tuple[int, ...] = (),
+                 ports_by_pid: dict[int, tuple[int, ...]] | None = None) -> None:
+        self.pids = pids
+        self.ports_by_pid = ports_by_pid if ports_by_pid is not None else {}
+        self.asked_name: str | None = None
+        self.queried_pids: list[int] = []
+
+    def find_by_name(self, name: str) -> tuple[int, ...]:
+        self.asked_name = name
+        return self.pids
+
+    def listening_ports(self, pid: int) -> tuple[int, ...]:
+        self.queried_pids.append(pid)
+        return self.ports_by_pid.get(pid, ())
+
+
 def _session(directory: str, age_ms: int = 0) -> BusySession:
     return BusySession(directory=directory, updated_ms=NOW_MS - age_ms)
 
 
-def test_port_finder_keeps_listening_ports_of_worker_pids() -> None:
+def test_port_finder_asks_for_opencode_and_returns_sorted_ports() -> None:
+    probe = FakeProbe(pids=(23504, 77),
+                      ports_by_pid={23504: (5050, 4096), 77: (4096,)})
+    finder = OpencodePortFinder(probe)
+    assert finder.find() == [4096, 5050]
+    assert probe.asked_name == "opencode"
+    assert probe.queried_pids == [23504, 77]
+
+
+def test_port_finder_takes_a_default_probe() -> None:
     finder = OpencodePortFinder()
-    assert finder._worker_pids(TASKLIST_TEXT) == {23504, 77}
-    assert finder._listening_ports(NETSTAT_TEXT) == [(4096, 23504), (5050, 4100),
-                                                     (4096, 23504)]
+    assert isinstance(finder._probe, ProcessProbe)
 
 
 def test_client_returns_empty_when_server_is_down() -> None:
