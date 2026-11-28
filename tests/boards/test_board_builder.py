@@ -100,34 +100,54 @@ def test_unknown_keys_go_to_extra() -> None:
 
 def test_choice_needs_two_or_three_options() -> None:
     expect_error(choice_fields([{"id": "a", "label": "A"}]),
-                 "choice needs 2 or 3 options")
+                 "question 'q': choice needs 2 or 3 options")
     expect_error(choice_fields([
         {"id": "a", "label": "A"},
         {"id": "b", "label": "B"},
         {"id": "c", "label": "C"},
         {"id": "d", "label": "D"},
-    ]), "choice needs 2 or 3 options")
+    ]), "question 'q': choice needs 2 or 3 options")
 
 
 def test_choice_default_must_be_an_option_id() -> None:
     expect_error(choice_fields(
         [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
         default="nope",
-    ), "default is not an option id: nope")
+    ), "question 'q': default is not an option id: nope")
 
 
 def test_yes_needs_suggestion() -> None:
     fields = {**FIELDS, "questions": [
         {"id": "q", "type": "yes", "prompt": "Rename the tab?"},
     ]}
-    expect_error(fields, "yes question needs a suggestion")
+    expect_error(fields, "question 'q': yes question needs a suggestion")
 
 
 def test_unknown_question_type_rejected() -> None:
     fields = {**FIELDS, "questions": [
         {"id": "q", "type": "poll", "prompt": "P?"},
     ]}
-    expect_error(fields, "unknown question type: poll")
+    expect_error(fields, "question 'q': unknown question type: poll. "
+                         "Allowed types: choice, yes, text")
+
+
+def test_question_with_text_and_no_type_names_id_types_and_fix() -> None:
+    fields = {**FIELDS, "questions": [
+        {"id": "pick-one", "text": "Which one?", "options": ["a", "b"]},
+    ]}
+    with pytest.raises(BoardError) as raised:
+        BUILDER.build(FOLDER, FrontMatter(fields=fields, body=""))
+    reason = raised.value.reason
+    assert "question 'pick-one'" in reason
+    assert "unknown question type: None" in reason
+    assert "choice, yes, text" in reason
+    assert "`text:` is not a question field" in reason
+    assert "`prompt:`" in reason and "`type:`" in reason
+
+
+def test_question_without_id_is_named_by_position() -> None:
+    fields = {**FIELDS, "questions": [{"type": "text", "prompt": "P?"}]}
+    expect_error(fields, "question #1: each question needs an id string")
 
 
 def test_item_path_escaping_folder_rejected() -> None:

@@ -85,6 +85,29 @@ Short context for the author. Two or three sentences.
   - `blocking: true` means work that depends on it must stop. The author gets a toast. Use it rarely.
   - `affects`: the files or tasks that change if the author picks a non-default answer. The rework brief lists them.
 
+### Question schema (exact)
+
+Every question is a mapping with `id`, `type` and `prompt`. `type` is `choice`, `yes` or `text`. Nothing else is valid. An option is an `{id, label}` mapping, with an optional `item`. `default` is an option `id`, not a label.
+
+```yaml
+questions:
+  - id: layout
+    type: choice
+    prompt: Which layout for the first panel?
+    options:
+      - {id: tabs, label: Tabs}
+      - {id: list, label: Single list}
+    default: tabs
+```
+
+Common mistakes:
+- `text:` is wrong. Use `prompt:`.
+- `type:` is required. A question without it fails with `unknown question type: None`.
+- Options are `{id, label}` maps. A plain string option fails.
+- `default` is the `id` of an option. A `choice` needs 2 or 3 options.
+
+A board that fails to parse shows in the home table with its file path and the error. The error names the question id and the allowed types.
+
 ## What goes on the whiteboard
 
 The whiteboard is for illustration, not for questions. Put these on it: a game screenshot, a UI snapshot, a suggested rendering, an inspiration image, a data visualization, a diagram. For a data visualization, write an HTML or SVG file with inline CSS, no scripts and no network. A board with no items is fine.

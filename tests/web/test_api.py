@@ -134,6 +134,18 @@ def test_bad_board_shows_error_row(tmp_path: Path) -> None:
     rows = body["table"]["rows"]
     assert any(row.get("error") for row in rows)
     assert any(row.get("id") == "good" for row in rows)
+    error_row = next(row for row in rows if row.get("error"))
+    assert error_row["path"].replace("\\", "/").endswith("boards/open/bad/board.md")
+
+
+def test_bad_board_detail_is_422_with_path_and_reason(tmp_path: Path) -> None:
+    repo = make_mod_repo(tmp_path)
+    write_board(repo, "bad", BAD_BOARD)
+    response = make_client(tmp_path).get("/api/mods/CityMod/boards/bad")
+    assert response.status_code == 422
+    detail = response.json()["detail"].replace("\\", "/")
+    assert "boards/open/bad/board.md" in detail
+    assert "front matter misses title" in detail
 
 
 def test_bad_mod_does_not_hide_good_mod(tmp_path: Path) -> None:

@@ -78,7 +78,9 @@ class BoardBuilder:
         raw_questions = fields.get("questions")
         if not isinstance(raw_questions, list):
             raise BoardError(folder, "questions must be a list")
-        questions = tuple(self._question(raw, folder) for raw in raw_questions)
+        questions = tuple(
+            self._question(raw, folder, position) for position, raw in enumerate(raw_questions)
+        )
         return self._unique_question_ids(questions, folder)
 
     def _resolved(self, fields: Mapping[str, object], folder: Path) -> tuple[ResolvedItem, ...]:
@@ -107,15 +109,34 @@ class BoardBuilder:
             seen.add(question.id)
         return questions
 
-    def _question(self, raw: object, folder: Path) -> Question:
+    def _question(self, raw: object, folder: Path, position: int) -> Question:
+        try:
+            return self._build_question(raw, folder)
+        except BoardError as exc:
+            raise BoardError(folder, f"{self._question_label(raw, position)}: {exc.reason}") from exc
+
+    def _question_label(self, raw: object, position: int) -> str:
+        question_id = raw.get("id") if isinstance(raw, dict) else None
+        if isinstance(question_id, str) and question_id:
+            return f"question '{question_id}'"
+        return f"question #{position + 1}"
+
+    def _question_type(self, raw: dict[str, object], folder: Path) -> str:
+        qtype = raw.get("type")
+        if isinstance(qtype, str) and qtype in _QUESTION_TYPES:
+            return qtype
+        reason = f"unknown question type: {qtype}. Allowed types: {', '.join(_QUESTION_TYPES)}"
+        if "text" in raw:
+            reason += ". `text:` is not a question field: write the question as `prompt:` and add `type:`"
+        raise BoardError(folder, reason)
+
+    def _build_question(self, raw: object, folder: Path) -> Question:
         if not isinstance(raw, dict):
             raise BoardError(folder, "each question must be a mapping")
         question_id = raw.get("id")
         if not isinstance(question_id, str) or not question_id:
             raise BoardError(folder, "each question needs an id string")
-        qtype = raw.get("type")
-        if not isinstance(qtype, str) or qtype not in _QUESTION_TYPES:
-            raise BoardError(folder, f"unknown question type: {qtype}")
+        qtype = self._question_type(raw, folder)
         prompt = raw.get("prompt")
         if not isinstance(prompt, str) or not prompt:
             raise BoardError(folder, "each question needs a prompt string")
@@ -143,7 +164,7 @@ class BoardBuilder:
 
     def _option(self, raw: object, folder: Path) -> Option:
         if not isinstance(raw, dict):
-            raise BoardError(folder, "each option must be a mapping")
+            raise BoardError(folder, f"each option must be an {{id, label}} mapping, got: {raw!r}")
         option_id = raw.get("id")
         label = raw.get("label")
         if not isinstance(option_id, str) or not isinstance(label, str):

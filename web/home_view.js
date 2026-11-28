@@ -184,7 +184,11 @@ export class HomeView {
     const row = event.target.closest("tr[data-index]");
     if (!row || !this._boardView) return;
     const record = table.rows[Number(row.dataset.index)];
-    if (record.error || !record.id) return;
+    if (record.error) {
+      this._notice(`${record.path}: ${record.error}`);
+      return;
+    }
+    if (!record.id) return;
     this.openBoard(record.mod, record.id);
   }
 

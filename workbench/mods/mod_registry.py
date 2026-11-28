@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from workbench.boards.answer_store import AnswerStore
-from workbench.boards.board_repository import DONE_STATE, OPEN_STATE, BoardRepository
+from workbench.boards.board_repository import BOARD_FILE, DONE_STATE, OPEN_STATE, BoardRepository
 from workbench.boards.board_types import Board, BoardEntry, BoardError
 from workbench.core.config import ModConfig, ModDiscovery, ModError
 
@@ -39,13 +39,20 @@ class ModRegistry:
     def require_entry(self, cfg: ModConfig, board_id: str) -> BoardEntry:
         for state in (OPEN_STATE, DONE_STATE):
             found = self._entry_in(cfg, state, board_id)
+            if isinstance(found, BoardError):
+                path = found.folder / BOARD_FILE
+                raise HTTPException(status_code=422, detail=f"{path}: {found.reason}")
             if found is not None:
                 return found
         raise HTTPException(status_code=404, detail=f"unknown board: {board_id}")
 
-    def _entry_in(self, cfg: ModConfig, state: str, board_id: str) -> BoardEntry | None:
+    def _entry_in(
+        self, cfg: ModConfig, state: str, board_id: str
+    ) -> BoardEntry | BoardError | None:
         for entry in self.entries(cfg, state):
             if isinstance(entry, BoardEntry) and entry.board.id == board_id:
+                return entry
+            if isinstance(entry, BoardError) and entry.folder.name == board_id:
                 return entry
         return None
 

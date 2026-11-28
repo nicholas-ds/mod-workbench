@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from workbench.boards.board_types import Answer, Board, BoardEntry, BoardError, BoardItem, Question
 from workbench.core.config import ModConfig
+from workbench.boards.board_repository import BOARD_FILE
 from workbench.boards.item_files import ItemKindDetector
 from workbench.mods.mod_registry import ModRegistry
 from workbench.boards.permanent_board import PermanentBoardRule
@@ -78,7 +79,8 @@ class BoardRecords:
             return 0
 
     def _error_row(self, failure: BoardError) -> dict[str, object]:
-        return {"id": failure.folder.name, "error": failure.reason}
+        return {"id": failure.folder.name, "error": failure.reason,
+                "path": str(failure.folder / BOARD_FILE)}
 
     def _item(self, name: str, board: Board, item: BoardItem) -> dict[str, object]:
         version = self._version(board.folder / item.file)
