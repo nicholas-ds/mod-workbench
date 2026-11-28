@@ -33,6 +33,7 @@ card = self.card_builder.build(front_matter)
 - R6. Only the orchestrator launches or tests the game. Tests use a fresh copy of the frozen baseline in the test slot. Never load the main save.
 - R7. Each layer is useful alone.
 - R9. Mod designs stay inside vanilla Starfield. Use vanilla assets, or generate assets in the vanilla style. Take cues from existing vanilla styling and mechanics. Anything outside vanilla is a board question, with the vanilla option as the default.
+- R10. Machine-agnostic (author, 2026-11-28). The workbench must run on Windows, Linux and macOS, on any machine. No hardcoded drive letters, user folders or repo roots: read them from config. No Windows-only APIs, shells or tools (`ctypes.windll`, `creationflags`, PowerShell, wmux) outside one edge class per concern that has a variant for each OS. Use `pathlib` and cross-platform libraries. Only the Starfield game launch and game test code may stay Windows-only, because the game is.
 - R8. Build so Rust can plug in later. Do not write Rust now. Keep any part that may become Rust behind a boundary of plain data:
   - The boundary is a command line program or a file. Input and output are files and JSON. No Python objects, pickle, or shared memory cross it.
   - Boundary data types are frozen dataclasses that map one to one to JSON. Use only str, int, float, bool, list, and dict with string keys.

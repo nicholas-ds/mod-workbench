@@ -9,7 +9,7 @@ Status: draft 1, 2026-11-11. Unverified items are marked. Style follows `tests/t
 - Test names state the behavior: `test_clear_command_drops_session_id` (in the runner test).
 - A test builds its own inputs. No hidden state. No shared fixtures between files.
 - Pure classes take plain values. Edge classes take injected fakes.
-- Run `.venv/Scripts/python -m pytest` for the full suite.
+- Run `python -m pytest` for the full suite (`python` means the venv Python: `.venv/Scripts/python` on Windows, `.venv/bin/python` on Linux/macOS).
 
 ## Unit tests per Phase 1 class
 

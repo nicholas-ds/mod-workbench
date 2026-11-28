@@ -2,13 +2,13 @@
 
 A local control room for running several AI coding agents across several repos. It is a web app plus a set of files, hooks and scripts. You run the agents. The workbench shows what they do, queues what they need from you, and records the result.
 
-I built it to run a build machine for Starfield mods: research agents, build agents and cheap worker agents, all working at once. Nothing in the core is specific to Starfield. It expects Windows.
+It started as the hub for a set of Starfield mods, where research, build and worker agents run side by side. The core has no Starfield code, so it works for any project. It is built and tested on Windows. Linux and macOS support is new and not yet tested on a real machine.
 
 ## What it does
 
 ### Boards
 
-An agent that needs a decision writes a board: a question, a draft, a render or a screenshot. You answer in the browser. Every question has a default, so agents keep working while you decide. A non-default answer becomes a rework brief.
+An agent that needs a decision writes a board: a question, a draft, a render or a screenshot. You answer in the browser. A choice question must name a default option. When you pick another option, the workbench writes a rework brief for the agent.
 
 ### Agent overview
 
@@ -83,15 +83,31 @@ The message popup sits at the right edge of every page. Here it floats over a st
 
 ## Install and run
 
+Windows:
+
 ```
 python -m venv .venv
-.venv\Scripts\python -m pip install fastapi uvicorn watchfiles pyyaml winotify pillow claude-agent-sdk==0.2.180 httpx pytest pytest-asyncio
-set WORKBENCH_ROOTS=<folder that holds your mod repos>
-.venv\Scripts\python -m workbench serve
+.venv\Scripts\python -m pip install fastapi uvicorn watchfiles pyyaml winotify psutil pillow claude-agent-sdk==0.2.180 httpx pytest pytest-asyncio
 ```
 
+Linux/macOS:
+
+```
+python3 -m venv .venv
+.venv/bin/python -m pip install fastapi uvicorn watchfiles pyyaml psutil pillow claude-agent-sdk==0.2.180 httpx pytest pytest-asyncio
+```
+
+`python` in the commands below means the venv Python: `.venv\Scripts\python` on Windows, `.venv/bin/python` on Linux/macOS.
+
+```
+set WORKBENCH_ROOTS=<folder that holds your mod repos>
+python -m workbench serve
+```
+
+(On Linux/macOS, use `export WORKBENCH_ROOTS=...` instead of `set`.)
+
 Open http://127.0.0.1:8760 in a browser. Use `--port` or `WORKBENCH_PORT` to change the port.
-`start-workbench.cmd` runs the same command. It scans the folder that holds this repo, unless you set `WORKBENCH_ROOTS`.
+`start-workbench.cmd` (Windows) and `start-workbench.sh` (Linux/macOS) run the same command. They scan the folder that holds this repo, unless you set `WORKBENCH_ROOTS`.
 Separate several root folders with `;`.
 
 ## Add your first project
@@ -99,7 +115,7 @@ Separate several root folders with `;`.
 The workbench shows only repos that have a `workbench.toml`. To add one:
 
 ```
-.venv\Scripts\python -m workbench init <path to your repo> --name "My project"
+python -m workbench init <path to your repo> --name "My project"
 ```
 
 This creates `boards/open`, `boards/done` and `status` in that repo. Then tell your agents to put questions on a board.
@@ -119,7 +135,7 @@ The package list above copies `pyproject.toml`. The project itself does not inst
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest
+python -m pytest
 ```
 
 ## Docs

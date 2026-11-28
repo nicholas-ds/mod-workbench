@@ -49,7 +49,7 @@ export class DockTargets {
 
   /** @param {string} folder repo folder of an agent @returns {string|null} */
   paneLabelForFolder(folder) {
-    const repo = folder.split(/[\/]/).filter(Boolean).pop();
+    const repo = folder.split(/[\/\\]/).filter(Boolean).pop();
     const pane = this._panes.find((entry) => entry.mod === repo);
     return pane ? `${PANE_PREFIX}${pane.name}` : null;
   }
