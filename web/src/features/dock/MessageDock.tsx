@@ -9,7 +9,7 @@ import { sendChat, stopChat, useOpenConversation } from "../chat/chatStream";
 import { useComposer } from "../chat/useComposer";
 import { SessionIdChip } from "../chat/SessionIdChip";
 import { TranscriptView } from "../chat/TranscriptView";
-import { DockChips } from "./DockChips";
+import { DockContext } from "./DockChips";
 import { DockForm } from "./DockForm";
 import { DockFrame } from "./DockFrame";
 import { useDockStore } from "./dockStore";
@@ -64,10 +64,8 @@ export function MessageDock(): JSX.Element {
   });
   return (
     <DockFrame dropping={composer.attach.dropping} dropHandlers={composer.attach.dropHandlers}
-      headExtra={<SessionIdChip chatKey={sdkName} />}
-      tail={<TargetPicker labels={labels} value={label} onPick={pick} />}>
+      headExtra={<><TargetPicker labels={labels} value={label} onPick={pick} /><DockContext /><SessionIdChip chatKey={sdkName} /></>}>
       <div className="dock-thread"><TranscriptView chatKey={chatKey} items={items} layout="exchange" working={running} agentsFor={sdkName ?? paneMod} /></div>
-      <DockChips />
       <DockForm composer={composer} onStop={sdkName === null ? undefined : () => void stopChat(sdkName)} />
     </DockFrame>
   );

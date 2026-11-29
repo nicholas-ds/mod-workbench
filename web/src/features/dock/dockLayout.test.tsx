@@ -27,24 +27,27 @@ vi.mock("../../api/queries", () => ({
   useAgents: () => ({ data: [] }), useMods: () => ({ data: { rows: [] } }),
 }));
 
-const renderDock = (): ReturnType<typeof render> => render(
+const renderDock = (entry = "/"): ReturnType<typeof render> => render(
   <QueryClientProvider client={new QueryClient()}>
-    <MemoryRouter initialEntries={["/"]}><MessageDock /></MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}><MessageDock /></MemoryRouter>
   </QueryClientProvider>,
 );
 afterEach(cleanup);
 
-it("the dock keeps the old layout", async () => {
+it("the picker sits in the head and the action column keeps send, attach and stop", async () => {
   const { container } = renderDock();
   await screen.findByRole("textbox");
-  expect(container.querySelectorAll(".dock-head .dock-target")).toHaveLength(0);
-  const target = container.querySelector(".message-dock > .dock-target");
-  expect(target).not.toBeNull();
-  expect(target?.nextElementSibling?.className).toContain("dock-grip");
+  expect(container.querySelector(".dock-head .dock-target")).not.toBeNull();
+  expect(container.querySelectorAll(".message-dock > .dock-target")).toHaveLength(0);
+  expect(container.querySelector(".dock-head .dock-context")).toBeNull();
   const actions = container.querySelector(".dock-actions");
   expect(actions?.querySelector(".dock-send")).not.toBeNull();
   expect(actions?.querySelector(".dock-stop")).not.toBeNull();
   expect(container.querySelector("textarea.dock-input")).not.toBeNull();
-  const chips = [...(container.querySelector(".dock-chips")?.children ?? [])];
-  expect(chips.some((chip) => (chip.textContent ?? "").startsWith("view:"))).toBe(true);
+});
+
+it("the head names the board context on a board", async () => {
+  const { container } = renderDock("/board/Workbench/b1?item=2");
+  await screen.findByRole("textbox");
+  expect(container.querySelector(".dock-head .dock-context")?.textContent).toBe("b1 · item 2");
 });

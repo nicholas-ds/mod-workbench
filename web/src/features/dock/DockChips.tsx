@@ -1,15 +1,9 @@
 import { useViewContext } from "../../app/viewContext";
 
-export function DockChips(): JSX.Element {
-  const view = useViewContext();
-  const fields: readonly (readonly [string, string | number | null])[] = [
-    ["view", view.view], ["mod", view.mod], ["board", view.board], ["item", view.item], ["question", view.question],
-  ];
-  return (
-    <div className="dock-chips">
-      {fields.filter(([, value]) => value !== null).map(([field, value]) => (
-        <span className="dock-chip" key={field}>{`${field}: ${value}`}</span>
-      ))}
-    </div>
-  );
+// One chip with the board context that a message from this page carries.
+export function DockContext(): JSX.Element | null {
+  const { board, item, question } = useViewContext();
+  if (board === null) return null;
+  const parts = [board, item === null ? null : `item ${item}`, question];
+  return <span className="dock-chip dock-context">{parts.filter((part) => part !== null).join(" · ")}</span>;
 }

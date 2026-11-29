@@ -6,7 +6,6 @@ import { useDockGravity } from "./useDockGravity";
 
 export interface DockFrameProps {
   readonly headExtra: ReactNode;
-  readonly tail?: ReactNode;
   readonly children: ReactNode;
   readonly dropping: boolean;
   readonly dropHandlers: UploadAttach["dropHandlers"];
@@ -28,7 +27,6 @@ export function DockFrame(props: DockFrameProps): JSX.Element {
         {props.headExtra}
       </div>
       {props.children}
-      {props.tail}
       <div className={`dock-grip${drag.resizing ? " is-resizing" : ""}`} title="Drag to resize" onPointerDown={drag.gripPointerDown} />
     </div>
   );

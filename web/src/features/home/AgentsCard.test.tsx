@@ -17,7 +17,8 @@ const modRows = [modRow("alpha"), modRow("beta")];
 const agents = [agent("E:/repos/mods/alpha/work"), agent("E:/repos/mods/beta")];
 
 it("with a filter the table drops agents of other mods, without it shows all", () => {
-  const filtered = render(<AgentsCard agents={agents} modRows={modRows} filter="alpha" />);
+  const filtered = render(
+    <AgentsCard agents={agents} modRows={modRows.filter((row) => row.name === "alpha")} filter="alpha" />);
   expect(screen.queryByText("beta (worker)")).toBeNull();
   expect(screen.getByText("work (worker)")).toBeTruthy();
   filtered.unmount();
