@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -26,28 +27,22 @@ class FakeRegistry:
         return self._results
 
 
-class FakeTrackerFactory:
+def _tracker_of(fail_for: set[str]) -> Callable[[ModConfig], LoopTracker]:
     """Build a throwaway tracker, or raise for the named mods."""
-
-    def __init__(self, fail_for: set[str]) -> None:
-        self._fail_for = fail_for
-
-    def build(self, cfg: ModConfig) -> LoopTracker:
-        if cfg.name in self._fail_for:
+    def tracker_of(cfg: ModConfig) -> LoopTracker:
+        if cfg.name in fail_for:
             raise RuntimeError("boom")
         return None  # type: ignore[return-value]
+    return tracker_of
 
 
-class FakeDispatcherFactory:
+def _dispatcher_of(fail_for: set[str]) -> Callable[[ModConfig], NoticeDispatcher]:
     """Build a throwaway dispatcher, or raise for the named mods."""
-
-    def __init__(self, fail_for: set[str]) -> None:
-        self._fail_for = fail_for
-
-    def build(self, cfg: ModConfig) -> NoticeDispatcher:
-        if cfg.name in self._fail_for:
+    def dispatcher_of(cfg: ModConfig) -> NoticeDispatcher:
+        if cfg.name in fail_for:
             raise RuntimeError("boom")
         return None  # type: ignore[return-value]
+    return dispatcher_of
 
 
 def _install_pinger(monkeypatch: pytest.MonkeyPatch,
@@ -97,8 +92,7 @@ def test_one_raising_factory_does_not_stop_the_next(
     _stuck_records(repo_b, 2)
     job = AllModsPingJob(
         FakeRegistry([_config("ModA", repo_a), _config("ModB", repo_b)]),
-        FakeTrackerFactory(fail_for={"ModA"}),
-        FakeDispatcherFactory(fail_for=set()),
+        _tracker_of({"ModA"}), _dispatcher_of(set()),
         _unused_sleep, interval_seconds=1.0)
 
     total = job.ping_all_once()
@@ -116,8 +110,7 @@ def test_mod_errors_are_skipped(tmp_path: Path,
     job = AllModsPingJob(
         FakeRegistry([ModError(repo=tmp_path / "broken", reason="bad toml"),
                       _config("ModB", repo_b)]),
-        FakeTrackerFactory(fail_for=set()),
-        FakeDispatcherFactory(fail_for=set()),
+        _tracker_of(set()), _dispatcher_of(set()),
         _unused_sleep, interval_seconds=1.0)
 
     assert job.ping_all_once() == 1

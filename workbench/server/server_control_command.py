@@ -7,9 +7,8 @@ from pathlib import Path
 
 from workbench.server.detached_server_launcher import DetachedServerLauncher
 from workbench.server.server_pid_file import ServerPidFile
-from workbench.server.server_prober import ServerProber
+from workbench.server.server_prober import ServerStatus
 from workbench.server.server_record import ServerRecord
-from workbench.server.server_stopper import ServerStopper
 
 
 class ServerControlCommand:
@@ -17,9 +16,9 @@ class ServerControlCommand:
 
     def __init__(
         self,
-        prober: ServerProber,
+        prober: Callable[[], ServerStatus],
         launcher: DetachedServerLauncher,
-        stopper: ServerStopper,
+        stopper: Callable[[], bool],
         pid_file: ServerPidFile,
         working_dir: Path,
         now: Callable[[], str],
@@ -35,7 +34,7 @@ class ServerControlCommand:
 
     def start(self, port: int) -> str:
         """Launch the server unless it already runs; return the user text."""
-        running = self._prober.probe()
+        running = self._prober()
         if running.running:
             return f"already running on port {running.port} (pid {running.pid})"
         pid = self._launcher.launch(port, self._working_dir)
@@ -46,7 +45,7 @@ class ServerControlCommand:
 
     def stop(self) -> str:
         """Stop the recorded server and report the outcome."""
-        return "stopped" if self._stopper.stop() else "not running"
+        return "stopped" if self._stopper() else "not running"
 
     def restart(self, port: int) -> str:
         """Stop then start; return the start text."""
@@ -55,7 +54,7 @@ class ServerControlCommand:
 
     def status(self) -> str:
         """Report whether the server runs, with its port and pid."""
-        running = self._prober.probe()
+        running = self._prober()
         if running.running:
             return f"running on port {running.port} (pid {running.pid})"
         return "not running"

@@ -19,16 +19,6 @@ def make_report(name: str) -> VersionReport:
     )
 
 
-class FakeChecker:
-    def __init__(self, reports: tuple[VersionReport, ...]) -> None:
-        self._reports = reports
-        self.calls = 0
-
-    def check(self) -> tuple[VersionReport, ...]:
-        self.calls += 1
-        return self._reports
-
-
 class FakeCache:
     def __init__(self, loaded: tuple[VersionReport, ...] | None) -> None:
         self._loaded = loaded
@@ -41,29 +31,35 @@ class FakeCache:
         self.saved.append(reports)
 
 
-def make_client(cache: FakeCache) -> tuple[TestClient, FakeChecker]:
-    checker = FakeChecker((make_report("claude-code"), make_report("opencode")))
-    routes = VersionRoutes(checker, cache)
+def make_client(cache: FakeCache) -> tuple[TestClient, list[tuple[VersionReport, ...]]]:
+    reports = (make_report("claude-code"), make_report("opencode"))
+    checks: list[tuple[VersionReport, ...]] = []
+
+    def check_versions() -> tuple[VersionReport, ...]:
+        checks.append(reports)
+        return reports
+
+    routes = VersionRoutes(check_versions, cache)
     app = FastAPI()
     app.include_router(routes.routes)
-    return TestClient(app), checker
+    return TestClient(app), checks
 
 
 def test_get_uses_fresh_cache_without_checking() -> None:
     cached = (make_report("claude-code"), make_report("opencode"))
-    client, checker = make_client(FakeCache(cached))
+    client, checks = make_client(FakeCache(cached))
     response = client.get("/api/versions")
     assert response.status_code == 200
-    assert checker.calls == 0
+    assert checks == []
     assert response.json() == {"versions": [asdict(report) for report in cached]}
 
 
 def test_get_checks_and_saves_when_cache_is_empty() -> None:
     cache = FakeCache(None)
-    client, checker = make_client(cache)
+    client, checks = make_client(cache)
     response = client.get("/api/versions")
     assert response.status_code == 200
-    assert checker.calls == 1
+    assert len(checks) == 1
     assert cache.saved == [(make_report("claude-code"), make_report("opencode"))]
     assert response.json()["versions"][0]["name"] == "claude-code"
 
@@ -71,10 +67,10 @@ def test_get_checks_and_saves_when_cache_is_empty() -> None:
 def test_refresh_always_checks() -> None:
     cached = (make_report("claude-code"),)
     cache = FakeCache(cached)
-    client, checker = make_client(cache)
+    client, checks = make_client(cache)
     response = client.post("/api/versions/refresh")
     assert response.status_code == 200
-    assert checker.calls == 1
+    assert len(checks) == 1
     assert cache.saved == [(make_report("claude-code"), make_report("opencode"))]
     assert response.json()["versions"][0]["name"] == "claude-code"
 

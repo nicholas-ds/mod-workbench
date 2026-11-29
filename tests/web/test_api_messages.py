@@ -9,7 +9,6 @@ from api_fixtures import make_client, make_mod_repo, make_other_repo
 from workbench.boards.answer_store import AnswerStore
 from workbench.boards.board_builder import BoardBuilder
 from workbench.boards.board_repository import BoardRepository
-from workbench.core.config import ModConfigLoader, ModDiscovery
 from workbench.boards.front_matter import FrontMatterParser
 from workbench.panes.message_writer import MessageContext, MessageWriter
 from workbench.mods.mod_registry import ModRegistry
@@ -35,7 +34,7 @@ class FakePaneSender:
 
 
 def messages_client(root: Path, sender: FakePaneSender) -> TestClient:
-    registry = ModRegistry(ModDiscovery(ModConfigLoader()), [root],
+    registry = ModRegistry([root],
                            BoardRepository(FrontMatterParser(), BoardBuilder()),
                            AnswerStore())
     routes = MessagesRoutes(registry, MessageWriter(),
@@ -47,7 +46,7 @@ def messages_client(root: Path, sender: FakePaneSender) -> TestClient:
 
 
 def panes_client(root: Path, sender: FakePaneSender) -> TestClient:
-    registry = ModRegistry(ModDiscovery(ModConfigLoader()), [root],
+    registry = ModRegistry([root],
                            BoardRepository(FrontMatterParser(), BoardBuilder()),
                            AnswerStore())
     routes = MessagesRoutes(registry, MessageWriter(),
@@ -91,7 +90,7 @@ def test_workbench_message_saves_in_workbench_folder_and_delivers(tmp_path: Path
     (tmp_path / PANE_FILE).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / PANE_FILE).write_text('wmux_surface = "surf-1"\n', encoding="utf-8")
     sender = FakePaneSender()
-    registry = ModRegistry(ModDiscovery(ModConfigLoader()), [tmp_path],
+    registry = ModRegistry([tmp_path],
                            BoardRepository(FrontMatterParser(), BoardBuilder()),
                            AnswerStore())
     routes = MessagesRoutes(registry, MessageWriter(),

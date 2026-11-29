@@ -19,16 +19,6 @@ def _clock() -> datetime:
     return _NOW
 
 
-class _FakeSignalReader:
-    """Hands back a fixed signal for any owner."""
-
-    def __init__(self, signal: OwnerSignal | None) -> None:
-        self._signal = signal
-
-    def read(self, owner: OwnerId) -> OwnerSignal | None:
-        return self._signal
-
-
 class _FakeDetector:
     """Always answers with a fixed boolean."""
 
@@ -52,6 +42,18 @@ class _SpyInbox(OwnerInbox):
         super().update_loop(record, snapshot)
 
 
+class _CountingInbox(OwnerInbox):
+    """A real inbox that counts how often each file is read."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(root)
+        self.reads: dict[str, int] = {}
+
+    def _load(self, path: Path) -> dict[str, object]:
+        self.reads[path.name] = self.reads.get(path.name, 0) + 1
+        return super()._load(path)
+
+
 def _notice(notice_id: str, owner: OwnerId) -> Notice:
     return Notice(id=notice_id, owner=owner, board="b1", event="answer",
                   file_path="boards/open/b1/board.md", line="hello",
@@ -71,7 +73,7 @@ def _taken_signal() -> OwnerSignal:
 
 
 def _tracker(inbox: OwnerInbox, signal: OwnerSignal | None, root: Path) -> LoopTracker:
-    return LoopTracker(inbox=inbox, signal_reader=_FakeSignalReader(signal),
+    return LoopTracker(inbox=inbox, read_signal=lambda _owner: signal,
                        detector=_FakeDetector(False), deriver=LoopStageDeriver(StallLimits()),
                        boards_open_dir=root / "boards" / "open", clock=_clock)
 
@@ -121,3 +123,23 @@ def test_second_track_with_unchanged_inputs_does_not_rewrite(tmp_path: Path) -> 
 
     assert inbox.updates == 1
     assert inbox.loop_of(record) is not None
+
+
+def test_track_all_reads_each_owner_file_once(tmp_path: Path) -> None:
+    inbox = _CountingInbox(tmp_path)
+    owner = OwnerId(OwnerKind.PANE, "boards-1")
+    records = []
+    for index in range(1, 4):
+        notice = Notice(id=f"n{index}", owner=owner, board="b1", event="answer",
+                        file_path="boards/open/b1/board.md", line="hello",
+                        created=f"2026-11-24T11:58:0{index}+00:00")
+        inbox.write(notice, True)
+        records.append(_record(f"n{index}", owner))
+    tracker = _tracker(inbox, _taken_signal(), tmp_path)
+
+    tracker.track_all(records)
+    inbox.reads.clear()
+    snapshots = tracker.track_all(records)
+
+    assert len(snapshots) == 3
+    assert set(inbox.reads.values()) == {1}

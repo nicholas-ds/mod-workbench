@@ -17,26 +17,17 @@ class ServerStatus:
     port: int | None
 
 
-class ServerProber:
-    """Combine record, pid liveness and port answer into a status."""
-
-    def __init__(
-        self,
-        pid_file: ServerPidFile,
-        pid_alive: Callable[[int], bool],
-        port_answers: Callable[[int], bool],
-    ) -> None:
-        self._pid_file = pid_file
-        self._pid_alive = pid_alive
-        self._port_answers = port_answers
-
-    def probe(self) -> ServerStatus:
-        """Running only when a record exists and both probes agree."""
-        record = self._pid_file.read()
-        if record is None:
-            return ServerStatus(running=False, pid=None, port=None)
-        if not self._pid_alive(record.pid):
-            return ServerStatus(running=False, pid=None, port=None)
-        if not self._port_answers(record.port):
-            return ServerStatus(running=False, pid=None, port=None)
-        return ServerStatus(running=True, pid=record.pid, port=record.port)
+def probe_server(
+    pid_file: ServerPidFile,
+    pid_alive: Callable[[int], bool],
+    port_answers: Callable[[int], bool],
+) -> ServerStatus:
+    """Running only when a record exists and both probes agree."""
+    record = pid_file.read()
+    if record is None:
+        return ServerStatus(running=False, pid=None, port=None)
+    if not pid_alive(record.pid):
+        return ServerStatus(running=False, pid=None, port=None)
+    if not port_answers(record.port):
+        return ServerStatus(running=False, pid=None, port=None)
+    return ServerStatus(running=True, pid=record.pid, port=record.port)

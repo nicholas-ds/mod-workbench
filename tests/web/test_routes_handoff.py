@@ -1,8 +1,7 @@
-from dataclasses import asdict
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from workbench.handoff.handoff_nudger import compose_handoff_message
 from workbench.handoff.handoff_types import FILES_KIND, REQUESTS_KIND, HandoffReport, HandoffRow
 from workbench.web.routes_handoff import HandoffRoutes
 
@@ -11,35 +10,26 @@ def make_row(kind: str, target: str, *items: str) -> HandoffRow:
     return HandoffRow(kind=kind, target=target, label=f"{target} {kind}", items=items)
 
 
-class FakeScanner:
-    def __init__(self, rows: tuple[HandoffRow, ...]) -> None:
-        self._rows = rows
+class RecordingRunner:
+    def __init__(self) -> None:
+        self.submitted: list[tuple[str, str]] = []
 
-    def scan(self) -> HandoffReport:
-        return HandoffReport(rows=self._rows, total=len(self._rows))
-
-
-class FakeNudger:
-    def __init__(self, nudged: bool) -> None:
-        self._nudged = nudged
-        self.calls: list[tuple[str, str]] = []
-
-    async def nudge(self, kind: str, target: str) -> bool:
-        self.calls.append((kind, target))
-        return self._nudged
+    async def submit(self, name: str, text: str) -> None:
+        self.submitted.append((name, text))
 
 
-def make_client(nudged: bool) -> tuple[TestClient, FakeNudger]:
+def make_client() -> tuple[TestClient, RecordingRunner]:
+    runner = RecordingRunner()
     rows = (make_row(REQUESTS_KIND, "main", "pick a target"),
             make_row(FILES_KIND, "CityBuilder", "2026-11-18-ore.md"))
-    nudger = FakeNudger(nudged)
+    scan = HandoffReport(rows=rows, total=len(rows))
     app = FastAPI()
-    app.include_router(HandoffRoutes(FakeScanner(rows), nudger).routes)
-    return TestClient(app), nudger
+    app.include_router(HandoffRoutes(lambda: scan, runner).routes)
+    return TestClient(app), runner
 
 
 def test_get_handoff_returns_the_report_rows() -> None:
-    client, _ = make_client(True)
+    client, _ = make_client()
     response = client.get("/api/handoff")
     assert response.status_code == 200
     assert response.json() == {
@@ -54,16 +44,18 @@ def test_get_handoff_returns_the_report_rows() -> None:
 
 
 def test_post_nudge_submits_the_body_kind_and_target() -> None:
-    client, nudger = make_client(True)
+    client, runner = make_client()
     response = client.post("/api/handoff/nudge",
                            json={"kind": "files", "target": "CityBuilder"})
+    row = make_row(FILES_KIND, "CityBuilder", "2026-11-18-ore.md")
     assert response.status_code == 200
     assert response.json() == {"nudged": True}
-    assert nudger.calls == [("files", "CityBuilder")]
+    assert runner.submitted == [("CityBuilder", compose_handoff_message(row))]
 
 
 def test_post_nudge_returns_404_when_no_row_matches() -> None:
-    client, _ = make_client(False)
+    client, runner = make_client()
     response = client.post("/api/handoff/nudge",
                            json={"kind": "requests", "target": "Nobody"})
     assert response.status_code == 404
+    assert runner.submitted == []

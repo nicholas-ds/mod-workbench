@@ -83,6 +83,18 @@ class OwnerInbox:
         """Return every record across all owners, newest first."""
         return self._sorted_entries("*/*.json")
 
+    def stored(self) -> tuple[dict[tuple[OwnerId, str], Notice | None],
+                              dict[tuple[OwnerId, str], LoopSnapshot | None]]:
+        """Every stored notice and loop keyed by owner and notice id, one read per file."""
+        notices: dict[tuple[OwnerId, str], Notice | None] = {}
+        loops: dict[tuple[OwnerId, str], LoopSnapshot | None] = {}
+        for path in self._root.glob("*/*.json"):
+            payload = self._load(path)
+            if (record := self._record(payload.get("record"))) is not None:
+                notices[(record.owner, record.notice_id)] = self._notice(payload.get("notice"))
+                loops[(record.owner, record.notice_id)] = self._loop(payload.get("loop"))
+        return notices, loops
+
     def pending(self) -> list[DeliveryRecord]:
         """Return every PENDING or FAILED record across owners, newest first."""
         records = self._sorted_entries("*/*.json")

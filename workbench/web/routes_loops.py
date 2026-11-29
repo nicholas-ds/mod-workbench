@@ -33,8 +33,7 @@ class LoopRoutes:
         """Track every recent notice of the mod and return the active loops."""
         cfg = self._registry.require(name)
         records = self._inbox_of(cfg).all_records()
-        tracker = self._tracker_of(cfg)
-        snapshots = [s for s in (tracker.track(r) for r in records) if s is not None]
+        snapshots = self._tracker_of(cfg).track_all(records)
         active = self._loop_filter.select(snapshots, self._clock())
         return {"loops": [self._as_json(s) for s in active]}
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,19 +12,20 @@ from pydantic import BaseModel, ConfigDict
 
 from workbench.boards.answer_store import AnswerStore
 from workbench.boards.board_lifecycle import BoardLifecycle
-from workbench.boards.board_repository import DONE_STATE, OPEN_STATE
-from workbench.boards.board_types import Answer, Board, BoardEntry, BoardError
-from workbench.core.config import ModConfig
+from workbench.boards.board_repository import BOARD_FILE, DONE_STATE, OPEN_STATE
+from workbench.boards.board_types import (Answer, Board, BoardEntry, BoardError,
+                                          BoardItem, Question)
 from workbench.boards.item_files import ItemKindDetector
+from workbench.boards.note_writer import NoteWriter
+from workbench.boards.permanent_board import PermanentBoardRule
+from workbench.boards.queue import BlockingRule, QueueSorter
+from workbench.boards.rework import ReworkBriefWriter
+from workbench.core.config import ModConfig
+from workbench.core.tables import Table, build_table
 from workbench.mods.mod_registry import ModRegistry
 from workbench.notices.board_notice_sender import BoardNoticeSender
 from workbench.notices.notice_events import (ANSWERS_EVENT, CLOSED_EVENT,
                                              NoteNotice, REOPENED_EVENT)
-from workbench.web.board_records import BoardRecords
-from workbench.boards.note_writer import NoteWriter
-from workbench.boards.queue import BlockingRule, QueueSorter
-from workbench.boards.rework import ReworkBriefWriter
-from workbench.core.tables import TableBuilder
 
 
 class AnswerPost(BaseModel):
@@ -52,7 +54,7 @@ class BoardsRoutes:
     """Board routes of one mod: list, detail, answers, lifecycle and notes."""
 
     def __init__(self, registry: ModRegistry, sorter: QueueSorter,
-                 table_builder: TableBuilder, answers: AnswerStore,
+                 answers: AnswerStore,
                  lifecycle: BoardLifecycle, rework_writer: ReworkBriefWriter,
                  note_writer: NoteWriter, kinds: ItemKindDetector,
                  blocking: BlockingRule | None = None,
@@ -60,7 +62,9 @@ class BoardsRoutes:
         self._registry, self._answers, self._lifecycle = registry, answers, lifecycle
         self._rework_writer, self._note_writer = rework_writer, note_writer
         self._notifier = notifier
-        self._records = BoardRecords(registry, sorter, table_builder, kinds, blocking)
+        self._sorter, self._kinds = sorter, kinds
+        self._blocking = blocking if blocking is not None else BlockingRule()
+        self._permanent = PermanentBoardRule()
         self.routes = APIRouter()
         self.routes.add_api_route("/api/mods/{name}/boards", self.boards, methods=["GET"])
         self.routes.add_api_route("/api/mods/{name}/boards/{board_id}", self.board,
@@ -77,18 +81,18 @@ class BoardsRoutes:
                                   methods=["POST"])
 
     def boards(self, name: str, state: str = OPEN_STATE) -> dict[str, object]:
-        return self._records.listed(self._registry.require(name), state)
+        return self._listed(self._registry.require(name), state)
 
     def board(self, name: str, board_id: str) -> dict[str, object]:
         cfg = self._registry.require(name)
         entry = self._registry.require_entry(cfg, board_id)
-        return self._records.board(name, entry, self._state(entry))
+        return self._board_record(name, entry, self._state(entry))
 
     def answer(self, name: str, board_id: str, body: AnswerPost) -> dict[str, object]:
         cfg = self._registry.require(name)
         entry = self._in_state(cfg, board_id, OPEN_STATE, "answer a done board")
         self._reject_unknown(entry.board, body)
-        return self._records.answer(self._save(entry.board.folder, body))
+        return self._answer_record(self._save(entry.board.folder, body))
 
     def send(self, name: str, board_id: str) -> dict[str, object]:
         cfg = self._registry.require(name)
@@ -164,3 +168,70 @@ class BoardsRoutes:
             return move(board)
         except BoardError as exc:
             raise HTTPException(status_code=409, detail=exc.reason) from exc
+
+    def _listed(self, cfg: ModConfig, state: str) -> dict[str, object]:
+        return {"table": self._table(self._entries(cfg, state))}
+
+    def _board_record(self, name: str, entry: BoardEntry,
+                      state: str) -> dict[str, object]:
+        board = entry.board
+        return {"id": board.id, "title": board.title, "raised_by": board.raised_by,
+                "created": board.created, "tags": list(board.tags), "state": state,
+                "permanent": self._permanent.is_permanent(board),
+                "stale": self._permanent.stale_note(board, time.time()),
+                "body": board.body,
+                "items": [self._item(name, board, item) for item in board.items],
+                "questions": [self._question(q) for q in board.questions],
+                "resolved": [vars(item) for item in board.resolved],
+                "answers": [self._answer_record(answer) for answer in entry.answers]}
+
+    def _answer_record(self, answer: Answer) -> dict[str, object]:
+        return {"question_id": answer.question_id, "picked": answer.picked,
+                "text": answer.text, "comment": answer.comment,
+                "answered_at": answer.answered_at}
+
+    def _entries(self, cfg: ModConfig, state: str) -> list[BoardEntry | BoardError]:
+        try:
+            return self._registry.entries(cfg, state)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def _table(self, listed: list[BoardEntry | BoardError]) -> Table:
+        entries = [item for item in listed if isinstance(item, BoardEntry)]
+        failures = [item for item in listed if isinstance(item, BoardError)]
+        rows = [self._row(entry) for entry in self._sorter.sort(entries)]
+        rows.extend(self._error_row(failure) for failure in failures)
+        return build_table(rows)
+
+    def _row(self, entry: BoardEntry) -> dict[str, object]:
+        board = entry.board
+        return {"id": board.id, "title": board.title, "raised_by": board.raised_by,
+                "created": board.created, "tags": self._row_tags(board),
+                "blocking": self._blocking.is_blocking(entry)}
+
+    def _row_tags(self, board: Board) -> list[str]:
+        stale = self._permanent.stale_note(board, time.time())
+        return [*board.tags, "stale"] if stale else list(board.tags)
+
+    def _version(self, path: Path) -> int:
+        try:
+            return path.stat().st_mtime_ns
+        except OSError:
+            return 0
+
+    def _error_row(self, failure: BoardError) -> dict[str, object]:
+        return {"id": failure.folder.name, "error": failure.reason,
+                "path": str(failure.folder / BOARD_FILE)}
+
+    def _item(self, name: str, board: Board, item: BoardItem) -> dict[str, object]:
+        version = self._version(board.folder / item.file)
+        return {"file": item.file, "caption": item.caption, "group": item.group,
+                "url": f"/api/mods/{name}/boards/{board.id}/items/{item.file}?v={version}",
+                "kind": self._kinds.detect(Path(item.file))}
+
+    def _question(self, question: Question) -> dict[str, object]:
+        return {"id": question.id, "type": question.type, "prompt": question.prompt,
+                "options": [{"id": option.id, "label": option.label, "item": option.item}
+                            for option in question.options],
+                "default": question.default, "suggestion": question.suggestion,
+                "blocking": question.blocking, "affects": list(question.affects)}

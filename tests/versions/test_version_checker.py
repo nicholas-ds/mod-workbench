@@ -1,7 +1,8 @@
 """Tests for the version checker."""
 
-from workbench.versions.version_checker import VersionChecker
+from workbench.versions.version_checker import check_versions
 from workbench.versions.version_comparer import VersionComparer
+from workbench.versions.version_report import VersionReport
 
 
 class FakeReader:
@@ -32,13 +33,13 @@ class FakeFetcher:
         return self._npm.get(package, "")
 
 
-def make_checker(
+def make_reports(
     packages: dict[str, str],
     commands: dict[tuple[str, ...], str],
     pypi: dict[str, str],
     npm: dict[str, str],
-) -> VersionChecker:
-    return VersionChecker(
+) -> tuple[VersionReport, ...]:
+    return check_versions(
         FakeReader(packages, commands),
         FakeFetcher(pypi, npm),
         VersionComparer(),
@@ -68,16 +69,14 @@ def latest_everywhere(version: str) -> tuple[dict[str, str], dict[str, str]]:
 def test_update_available_when_latest_is_newer() -> None:
     packages, commands = installed_everywhere("1.0.0")
     pypi, npm = latest_everywhere("1.1.0")
-    checker = make_checker(packages, commands, pypi, npm)
-    reports = checker.check()
+    reports = make_reports(packages, commands, pypi, npm)
     assert tuple(report.update_available for report in reports) == (True, True, True)
 
 
 def test_no_update_when_equal() -> None:
     packages, commands = installed_everywhere("1.0.0")
     pypi, npm = latest_everywhere("1.0.0")
-    checker = make_checker(packages, commands, pypi, npm)
-    reports = checker.check()
+    reports = make_reports(packages, commands, pypi, npm)
     assert tuple(report.update_available for report in reports) == (False, False, False)
 
 
@@ -85,8 +84,7 @@ def test_missing_install_has_note() -> None:
     packages, commands = installed_everywhere("1.0.0")
     pypi, npm = latest_everywhere("1.1.0")
     del commands[("opencode", "--version")]
-    checker = make_checker(packages, commands, pypi, npm)
-    by_name = {report.name: report for report in checker.check()}
+    by_name = {report.name: report for report in make_reports(packages, commands, pypi, npm)}
     assert by_name["opencode"].note == "not installed"
 
 
@@ -94,16 +92,14 @@ def test_missing_latest_has_note() -> None:
     packages, commands = installed_everywhere("1.0.0")
     pypi, npm = latest_everywhere("1.1.0")
     del pypi["claude-agent-sdk"]
-    checker = make_checker(packages, commands, pypi, npm)
-    by_name = {report.name: report for report in checker.check()}
+    by_name = {report.name: report for report in make_reports(packages, commands, pypi, npm)}
     assert by_name["claude-agent-sdk"].note == "could not read the latest version"
 
 
 def test_reports_come_in_fixed_order() -> None:
     packages, commands = installed_everywhere("1.0.0")
     pypi, npm = latest_everywhere("1.0.0")
-    checker = make_checker(packages, commands, pypi, npm)
-    assert [report.name for report in checker.check()] == [
+    assert [report.name for report in make_reports(packages, commands, pypi, npm)] == [
         "claude-agent-sdk",
         "claude-code",
         "opencode",

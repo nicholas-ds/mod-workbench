@@ -1,8 +1,8 @@
-"""Tests for ChatAssembly: one build call wires the whole chat stack."""
+"""Tests for build_chat_stack: one call wires the whole chat stack."""
 
 from pathlib import Path
 
-from workbench.web.chat_assembly import ChatAssembly, ChatStack
+from workbench.web.chat_assembly import ChatStack, build_chat_stack
 from workbench.chat.pending_permission_store import PendingPermissionStore
 from workbench.chat.permission_card_builder import PermissionCardBuilder
 
@@ -15,7 +15,7 @@ class FakeDirectory:
 
 
 def _build(tmp_path: Path) -> ChatStack:
-    return ChatAssembly().build(
+    return build_chat_stack(
         FakeDirectory(),
         tmp_path,
         tmp_path / "status",

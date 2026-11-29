@@ -1,5 +1,6 @@
 """Tests for BoardNoticeSender: the event file path and the delivery verdict."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 from workbench.boards.board_types import Board, BoardEntry
@@ -30,16 +31,12 @@ class FakeDispatcher:
                               attempts=1, last_try=NOW, error="")
 
 
-class FakeFactory:
-    """Fake NoticeDispatcherFactory that hands out one recorded dispatcher."""
-
-    def __init__(self, dispatcher: FakeDispatcher) -> None:
-        self._dispatcher = dispatcher
-        self.built: list[str] = []
-
-    def build(self, cfg: ModConfig) -> FakeDispatcher:
-        self.built.append(cfg.name)
-        return self._dispatcher
+def _dispatcher_of(dispatcher: FakeDispatcher,
+                   built: list[str]) -> Callable[[ModConfig], FakeDispatcher]:
+    def dispatcher_of(cfg: ModConfig) -> FakeDispatcher:
+        built.append(cfg.name)
+        return dispatcher
+    return dispatcher_of
 
 
 def _config(tmp_path: Path) -> ModConfig:
@@ -56,7 +53,7 @@ def _entry() -> BoardEntry:
 
 def _sender(state: DeliveryState) -> tuple[BoardNoticeSender, FakeDispatcher]:
     dispatcher = FakeDispatcher(state)
-    return BoardNoticeSender(FakeFactory(dispatcher)), dispatcher
+    return BoardNoticeSender(_dispatcher_of(dispatcher, [])), dispatcher
 
 
 def _note() -> NoteNotice:
@@ -139,9 +136,10 @@ def test_notify_note_uses_note_event_and_note_path(tmp_path: Path) -> None:
 
 def test_notify_builds_dispatcher_for_the_mod() -> None:
     dispatcher = FakeDispatcher(DeliveryState.DELIVERED)
-    factory = FakeFactory(dispatcher)
+    built: list[str] = []
     cfg = _config(Path("repo"))
 
-    BoardNoticeSender(factory).notify(cfg, _entry(), ANSWERS_EVENT)
+    BoardNoticeSender(_dispatcher_of(dispatcher, built)).notify(cfg, _entry(),
+                                                                ANSWERS_EVENT)
 
-    assert factory.built == ["CityMod"]
+    assert built == ["CityMod"]

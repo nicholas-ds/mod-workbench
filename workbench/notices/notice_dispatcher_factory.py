@@ -18,8 +18,7 @@ from workbench.notices.notice_dispatcher import NoticeDispatcher
 from workbench.notices.owner_id import OwnerKind, OwnerId
 from workbench.notices.owner_inbox import OwnerInbox
 from workbench.notices.owner_resolver import OwnerResolver
-from workbench.notices.pane_activity_reader import PaneActivityReader
-from workbench.notices.pane_context_reader import PaneContextReader
+from workbench.notices import pane_status
 from workbench.notices.pane_recipient import PaneRecipient
 from workbench.notices.repo_session_recipient import RepoSessionRecipient
 from workbench.notices.recipient_resolver import RecipientResolver
@@ -46,61 +45,49 @@ class LatestHandoffReader:
             return None
 
 
-class NoticeDispatcherFactory:
+def build_dispatcher(pane_directory: PaneDirectory, pane_sender: PaneSender,
+                     chat_sink: ChatTurnSink | None, thread_registry: ThreadRegistry,
+                     backends: ChatBackendResolver, now: Callable[[], str],
+                     new_id: Callable[[], str],
+                     cfg: ModConfig) -> NoticeDispatcher:
     """Wire the delivery pipeline for one mod from injected parts."""
+    def find_pane(owner: OwnerId) -> OrchestratorPane | None:
+        entry = pane_directory.find(owner.key)
+        return None if entry is None else entry.pane
 
-    def __init__(self, pane_directory: PaneDirectory, pane_sender: PaneSender,
-                 chat_sink: ChatTurnSink | None, thread_registry: ThreadRegistry,
-                 backends: ChatBackendResolver, now: Callable[[], str],
-                 new_id: Callable[[], str]) -> None:
-        self._pane_directory = pane_directory
-        self._pane_sender = pane_sender
-        self._chat_sink = chat_sink
-        self._thread_registry = thread_registry
-        self._backends = backends
-        self._now = now
-        self._new_id = new_id
+    def status_file_of(owner: OwnerId) -> Path | None:
+        entry = pane_directory.find(owner.key)
+        return None if entry is None else entry.status_file
 
-    def build(self, cfg: ModConfig) -> NoticeDispatcher:
-        """Build the dispatcher: recipients, resolver, inbox and handoff reader."""
-        def find_pane(owner: OwnerId) -> OrchestratorPane | None:
-            entry = self._pane_directory.find(owner.key)
-            return None if entry is None else entry.pane
+    def send_turn(name: str, text: str) -> bool:
+        return False if chat_sink is None else chat_sink.send(name, text)
 
-        def status_file_of(owner: OwnerId) -> Path | None:
-            entry = self._pane_directory.find(owner.key)
-            return None if entry is None else entry.status_file
-
-        pane_recipient = PaneRecipient(
-            find_pane, self._pane_sender, PaneContextReader(status_file_of),
-            PaneActivityReader(status_file_of).is_idle)
-        chat_recipient = ChatRecipient(
-            self._send_turn(),
-            lambda name: self._backends.backend_of(name).context_percent(name),
-            self._is_known,
-            lambda name: ChatThread.split_name(name)[0],
-            lambda orchestrator: self._thread_registry.add(orchestrator).name)
-        repo_recipient = RepoSessionRecipient(
-            self._send_turn(),
-            lambda orchestrator: self._thread_registry.add(orchestrator).name)
-        recipients = RecipientResolver({OwnerKind.PANE: pane_recipient,
-                                        OwnerKind.CHAT: chat_recipient,
-                                        OwnerKind.REPO: repo_recipient})
-        return NoticeDispatcher(
-            owner_resolver=OwnerResolver(
-                BoardOwnerStore(), OwnerId(OwnerKind.REPO, cfg.name),
-                lambda owner: recipients.resolve(owner).is_reachable(owner)),
-            composer=NoticeComposer(), inbox=OwnerInbox.of_mod(cfg.repo),
-            recipient_resolver=recipients,
-            context_policy=ContextPolicy(), fresh_prompt=FreshStartPrompt(),
-            handoff_text_of=LatestHandoffReader(cfg.repo / "notes").read,
-            new_id=self._new_id, now=self._now)
-
-    def _send_turn(self) -> Callable[[str, str], bool]:
-        if self._chat_sink is None:
-            return lambda name, text: False
-        return self._chat_sink.send
-
-    def _is_known(self, name: str) -> bool:
+    def is_known(name: str) -> bool:
         return (ChatThread.split_name(name)[1] == ""
-                or self._thread_registry.contains(name))
+                or thread_registry.contains(name))
+
+    pane_recipient = PaneRecipient(
+        find_pane, pane_sender,
+        lambda owner: pane_status.read_context_percent(status_file_of, owner),
+        lambda owner: pane_status.is_idle(status_file_of, owner))
+    chat_recipient = ChatRecipient(
+        send_turn,
+        lambda name: backends.backend_of(name).context_percent(name),
+        is_known,
+        lambda name: ChatThread.split_name(name)[0],
+        lambda orchestrator: thread_registry.add(orchestrator).name)
+    repo_recipient = RepoSessionRecipient(
+        send_turn,
+        lambda orchestrator: thread_registry.add(orchestrator).name)
+    recipients = RecipientResolver({OwnerKind.PANE: pane_recipient,
+                                    OwnerKind.CHAT: chat_recipient,
+                                    OwnerKind.REPO: repo_recipient})
+    return NoticeDispatcher(
+        owner_resolver=OwnerResolver(
+            BoardOwnerStore(), OwnerId(OwnerKind.REPO, cfg.name),
+            lambda owner: recipients.resolve(owner).is_reachable(owner)),
+        composer=NoticeComposer(), inbox=OwnerInbox.of_mod(cfg.repo),
+        recipient_resolver=recipients,
+        context_policy=ContextPolicy(), fresh_prompt=FreshStartPrompt(),
+        handoff_text_of=LatestHandoffReader(cfg.repo / "notes").read,
+        new_id=new_id, now=now)

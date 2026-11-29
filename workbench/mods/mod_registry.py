@@ -9,19 +9,19 @@ from fastapi import HTTPException
 from workbench.boards.answer_store import AnswerStore
 from workbench.boards.board_repository import BOARD_FILE, DONE_STATE, OPEN_STATE, BoardRepository
 from workbench.boards.board_types import Board, BoardEntry, BoardError
-from workbench.core.config import ModConfig, ModDiscovery, ModError
+from workbench.core.config import ModConfig, ModError, discover_mods
 
 
 class ModRegistry:
     """Resolve mods, boards and entries against the repos found in the roots."""
 
-    def __init__(self, discovery: ModDiscovery, roots: list[Path],
+    def __init__(self, roots: list[Path],
                  boards: BoardRepository, answers: AnswerStore) -> None:
-        self._discovery, self._roots = discovery, roots
+        self._roots = roots
         self._boards, self._answers = boards, answers
 
     def all(self) -> list[ModConfig | ModError]:
-        return self._discovery.discover(self._roots)
+        return discover_mods(self._roots)
 
     def require(self, name: str) -> ModConfig:
         for result in self.all():

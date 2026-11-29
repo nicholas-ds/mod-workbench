@@ -1,10 +1,8 @@
-"""Tests for ServerCommandLine registration and dispatch with a fake command."""
-
-import argparse
+"""Tests: the `server` subcommand parses an action plus optional port and dispatches."""
 
 import pytest
 
-from workbench.server.server_command_line import ServerCommandLine
+from workbench.__main__ import WorkbenchCommands
 
 
 class FakeCommand:
@@ -30,56 +28,42 @@ class FakeCommand:
         return "running on port 8760 (pid 3)"
 
 
-def _parsed(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser()
-    sub = parser.add_subparsers(dest="command")
-    ServerCommandLine(FakeCommand()).register(sub)
-    return parser.parse_args(argv)
+@pytest.fixture
+def command(monkeypatch: pytest.MonkeyPatch) -> FakeCommand:
+    monkeypatch.delenv("WORKBENCH_PORT", raising=False)
+    fake = FakeCommand()
+    monkeypatch.setattr("workbench.__main__.build_server_control", lambda root: fake)
+    return fake
 
 
-def test_register_parses_action_and_optional_port() -> None:
-    args = _parsed(["server", "start", "--port", "9000"])
-
-    assert args.action == "start"
-    assert args.port == 9000
-
-
-def test_register_defaults_port_to_none() -> None:
-    args = _parsed(["server", "status"])
-
-    assert args.action == "status"
-    assert args.port is None
-
-
-def test_register_rejects_unknown_action() -> None:
-    with pytest.raises(SystemExit):
-        _parsed(["server", "pause"])
-
-
-def test_run_dispatches_with_given_port(capsys: pytest.CaptureFixture[str]) -> None:
-    command = FakeCommand()
-
-    assert ServerCommandLine(command).run(_parsed(["server", "start", "--port", "9000"]), 8760) == 0
+def test_start_parses_action_and_flag_port(
+    command: FakeCommand, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert WorkbenchCommands().run(["server", "start", "--port", "9000"]) == 0
 
     assert command.calls == ["start 9000"]
     assert capsys.readouterr().out.strip() == "started on port 9000 (pid 1)"
 
 
-def test_run_falls_back_to_default_port(capsys: pytest.CaptureFixture[str]) -> None:
-    command = FakeCommand()
-
-    assert ServerCommandLine(command).run(_parsed(["server", "restart"]), 8760) == 0
+def test_restart_falls_back_to_default_port(
+    command: FakeCommand, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert WorkbenchCommands().run(["server", "restart"]) == 0
 
     assert command.calls == ["restart 8760"]
     assert capsys.readouterr().out.strip() == "started on port 8760 (pid 2)"
 
 
-def test_run_dispatches_stop_and_status(capsys: pytest.CaptureFixture[str]) -> None:
-    command = FakeCommand()
-    command_line = ServerCommandLine(command)
+def test_register_rejects_unknown_action(command: FakeCommand) -> None:
+    with pytest.raises(SystemExit):
+        WorkbenchCommands().run(["server", "pause"])
 
-    assert command_line.run(_parsed(["server", "stop"]), 8760) == 0
-    assert command_line.run(_parsed(["server", "status"]), 8760) == 0
+
+def test_dispatches_stop_and_status(
+    command: FakeCommand, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert WorkbenchCommands().run(["server", "stop"]) == 0
+    assert WorkbenchCommands().run(["server", "status"]) == 0
 
     assert command.calls == ["stop", "status"]
     assert capsys.readouterr().out.strip().splitlines() == ["stopped", "running on port 8760 (pid 3)"]

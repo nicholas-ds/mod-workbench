@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from workbench.notices.loop_tracker import LoopTracker
-from workbench.notices.loop_tracker_factory import LoopTrackerFactory
+from workbench.notices.loop_tracker_factory import build_loop_tracker
 
 
 class FakePaneDirectory:
@@ -19,8 +19,7 @@ class FakePaneDirectory:
 
 def test_build_returns_tracker(tmp_path: Path) -> None:
     cfg = SimpleNamespace(repo=tmp_path)
-    factory = LoopTrackerFactory(
+    tracker = build_loop_tracker(
         FakePaneDirectory(),
-        lambda: datetime(2026, 11, 24, 12, 0, 0, tzinfo=timezone.utc))
-    tracker = factory.build(cfg)
+        lambda: datetime(2026, 11, 24, 12, 0, 0, tzinfo=timezone.utc), cfg)
     assert isinstance(tracker, LoopTracker)

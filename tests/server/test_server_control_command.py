@@ -4,9 +4,9 @@ from pathlib import Path
 
 from workbench.server.server_control_command import ServerControlCommand
 from workbench.server.server_pid_file import ServerPidFile
-from workbench.server.server_prober import ServerProber
+from workbench.server.server_prober import probe_server
 from workbench.server.server_record import ServerRecord
-from workbench.server.server_stopper import ServerStopper
+from workbench.server.server_stopper import stop_server
 
 
 class FakeLauncher:
@@ -52,8 +52,8 @@ def _command(tmp_path: Path, running: bool = False, up: bool = True, stopped: bo
         pid_file.write(ServerRecord(pid=100, port=8760, started="2026-11-23T10:00:00"))
     launcher, waiter = FakeLauncher(), FakeWaiter(up)
     command = ServerControlCommand(
-        ServerProber(pid_file, lambda _pid: True, lambda _port: True),
-        launcher, ServerStopper(pid_file, FakeStopper(stopped)), pid_file, tmp_path,
+        lambda: probe_server(pid_file, lambda _pid: True, lambda _port: True),
+        launcher, lambda: stop_server(pid_file, FakeStopper(stopped)), pid_file, tmp_path,
         now=lambda: "2026-11-23T10:00:00", wait_until_up=waiter)
     return command, pid_file, launcher, waiter
 

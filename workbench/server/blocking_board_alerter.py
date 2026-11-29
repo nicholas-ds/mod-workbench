@@ -7,23 +7,26 @@ from pathlib import Path
 from workbench.boards.alerts import NewBoardTracker, ToastNotifier
 from workbench.boards.board_repository import OPEN_STATE
 from workbench.boards.board_types import BoardEntry
+from workbench.core.change_classifier import ChangeClassifier
 from workbench.core.config import ModConfig
 from workbench.core.watch import FileChangeWatcher
 from workbench.mods.mod_registry import ModRegistry
+from workbench.server.background_job import BackgroundJob
 
 
-class BlockingBoardAlerter:
+class BlockingBoardAlerter(BackgroundJob):
     """Watch the roots and toast once for each new blocking board."""
 
     def __init__(self, watcher: FileChangeWatcher, registry: ModRegistry,
-                 roots: list[Path], tracker: NewBoardTracker,
-                 notifier: ToastNotifier) -> None:
-        self._watcher, self._registry = watcher, registry
+                 classifier: ChangeClassifier, roots: list[Path],
+                 tracker: NewBoardTracker, notifier: ToastNotifier) -> None:
+        self._watcher, self._registry, self._classifier = watcher, registry, classifier
         self._roots, self._tracker, self._notifier = roots, tracker, notifier
 
     async def run(self) -> None:
-        async for _batch in self._watcher.changes(self._roots):
-            self._alert_fresh()
+        async for batch in self._watcher.changes(self._roots):
+            if any(event.kind == "board" for event in self._classifier.classify(batch)):
+                self._alert_fresh()
 
     def _alert_fresh(self) -> None:
         for entry in self._tracker.new_blocking(self._open_entries()):

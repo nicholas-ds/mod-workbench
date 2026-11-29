@@ -13,8 +13,7 @@ from workbench.boards.item_files import ItemKindDetector, SafeItemResolver
 from workbench.boards.note_writer import NoteWriter
 from workbench.boards.queue import QueueSorter
 from workbench.boards.rework import LogAppender, ReworkBriefWriter
-from workbench.core.config import ModConfigLoader, ModDiscovery
-from workbench.core.tables import TableBuilder
+from workbench.core.config import discover_mods
 from workbench.core.watch import FileChangeWatcher
 from workbench.mods.mod_registry import ModRegistry
 from workbench.mods.status import StatusReader, WorkerExtractor
@@ -29,12 +28,10 @@ class WorkbenchParts:
         self.repository = BoardRepository(FrontMatterParser(), BoardBuilder())
         self.answers = AnswerStore()
         self.factory = ApiFactory(
-            discovery=ModDiscovery(ModConfigLoader()),
             boards=self.repository,
             answers=self.answers,
             lifecycle=BoardLifecycle(),
             sorter=QueueSorter(),
-            table_builder=TableBuilder(),
             rework_writer=ReworkBriefWriter(LogAppender()),
             note_writer=NoteWriter(),
             status_reader=StatusReader(),
@@ -46,5 +43,4 @@ class WorkbenchParts:
         )
 
     def registry(self, roots: list[Path]) -> ModRegistry:
-        return ModRegistry(ModDiscovery(ModConfigLoader()), roots,
-                           self.repository, self.answers)
+        return ModRegistry(roots, self.repository, self.answers)

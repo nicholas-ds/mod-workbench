@@ -11,50 +11,35 @@ _NOT_INSTALLED = "not installed"
 _NO_LATEST = "could not read the latest version"
 
 
-class VersionChecker:
+def check_versions(
+    reader: InstalledVersionReader,
+    fetcher: LatestVersionFetcher,
+    comparer: VersionComparer,
+) -> tuple[VersionReport, ...]:
     """Compare installed tool versions with their latest known versions."""
+    return (
+        _report(comparer, "claude-agent-sdk",
+                reader.package("claude-agent-sdk"), fetcher.pypi("claude-agent-sdk")),
+        _report(comparer, "claude-code",
+                reader.command(("claude", "--version")), fetcher.npm("@anthropic-ai/claude-code")),
+        _report(comparer, "opencode",
+                reader.command(("opencode", "--version")), fetcher.npm("@opencode/cli")),
+    )
 
-    def __init__(
-        self,
-        reader: InstalledVersionReader,
-        fetcher: LatestVersionFetcher,
-        comparer: VersionComparer,
-    ) -> None:
-        self._reader = reader
-        self._fetcher = fetcher
-        self._comparer = comparer
 
-    def check(self) -> tuple[VersionReport, ...]:
-        return (
-            self._report(
-                "claude-agent-sdk",
-                self._reader.package("claude-agent-sdk"),
-                self._fetcher.pypi("claude-agent-sdk"),
-            ),
-            self._report(
-                "claude-code",
-                self._reader.command(("claude", "--version")),
-                self._fetcher.npm("@anthropic-ai/claude-code"),
-            ),
-            self._report(
-                "opencode",
-                self._reader.command(("opencode", "--version")),
-                self._fetcher.npm("@opencode/cli"),
-            ),
-        )
+def _report(comparer: VersionComparer, name: str, installed: str, latest: str) -> VersionReport:
+    return VersionReport(
+        name=name,
+        installed=installed,
+        latest=latest,
+        update_available=comparer.is_newer(latest, installed),
+        note=_note(installed, latest),
+    )
 
-    def _report(self, name: str, installed: str, latest: str) -> VersionReport:
-        return VersionReport(
-            name=name,
-            installed=installed,
-            latest=latest,
-            update_available=self._comparer.is_newer(latest, installed),
-            note=self._note(installed, latest),
-        )
 
-    def _note(self, installed: str, latest: str) -> str:
-        if installed == "":
-            return _NOT_INSTALLED
-        if latest == "":
-            return _NO_LATEST
-        return ""
+def _note(installed: str, latest: str) -> str:
+    if installed == "":
+        return _NOT_INSTALLED
+    if latest == "":
+        return _NO_LATEST
+    return ""

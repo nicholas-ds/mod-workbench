@@ -7,7 +7,6 @@ exit code.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,68 +14,43 @@ from workbench.archive.archive_policy import ArchivePolicy
 from workbench.archive.archive_report_writer import ArchiveReportWriter
 from workbench.archive.archive_types import BoardArchiveJob, BoardArchiveResult
 from workbench.archive.board_zipper import BoardZipper
-from workbench.core.config import ModConfig, ModConfigLoader, ModDiscovery
+from workbench.core.config import ModConfig, discover_mods
 from workbench.archive.done_board_scanner import DoneBoardScanner
 
 
-class ArchiveCommand:
-    def __init__(
-        self,
-        discovery: ModDiscovery,
-        scanner: DoneBoardScanner,
-        zipper: BoardZipper,
-        report_writer: ArchiveReportWriter,
-        clock: Callable[[], datetime],
-    ) -> None:
-        self._discovery = discovery
-        self._scanner = scanner
-        self._zipper = zipper
-        self._report_writer = report_writer
-        self._clock = clock
-
-    def run(self, roots: list[Path], days: int, apply: bool) -> str:
-        policy = ArchivePolicy(min_age_days=days)
-        jobs = self._jobs(self._boards_dirs(roots), policy)
-        results = self._archive_all(jobs, apply)
-        return self._report_writer.write(results, apply)
-
-    def _boards_dirs(self, roots: list[Path]) -> list[Path]:
-        discovered = self._discovery.discover(roots)
-        return [
-            config.boards for config in discovered if isinstance(config, ModConfig)
-        ]
-
-    def _jobs(
-        self, boards_dirs: list[Path], policy: ArchivePolicy
-    ) -> list[BoardArchiveJob]:
-        now = self._clock()
-        jobs: list[BoardArchiveJob] = []
-        for boards_dir in boards_dirs:
-            for candidate in self._scanner.scan(boards_dir, policy, now):
-                jobs.append(
-                    BoardArchiveJob(boards_dir=boards_dir, candidate=candidate)
-                )
-        return jobs
-
-    def _archive_all(
-        self, jobs: list[BoardArchiveJob], apply: bool
-    ) -> tuple[BoardArchiveResult, ...]:
-        return tuple(
-            self._zipper.archive(job.candidate, job.boards_dir, apply)
-            for job in jobs
-        )
+def run_archive(roots: list[Path], days: int, apply: bool) -> str:
+    """Zip every old done board across the roots and return the report text."""
+    policy = ArchivePolicy(min_age_days=days)
+    jobs = _jobs(_boards_dirs(roots), policy)
+    results = _archive_all(jobs, apply)
+    return ArchiveReportWriter().write(results, apply)
 
 
-def build_archive_command() -> ArchiveCommand:
-    """Wire the real archive parts with a tz-aware local-time clock."""
+def _boards_dirs(roots: list[Path]) -> list[Path]:
+    discovered = discover_mods(roots)
+    return [
+        config.boards for config in discovered if isinstance(config, ModConfig)
+    ]
 
-    def clock() -> datetime:
-        return datetime.now(timezone.utc).astimezone()
 
-    return ArchiveCommand(
-        discovery=ModDiscovery(ModConfigLoader()),
-        scanner=DoneBoardScanner(),
-        zipper=BoardZipper(),
-        report_writer=ArchiveReportWriter(),
-        clock=clock,
+def _jobs(
+    boards_dirs: list[Path], policy: ArchivePolicy
+) -> list[BoardArchiveJob]:
+    now = datetime.now(timezone.utc).astimezone()
+    jobs: list[BoardArchiveJob] = []
+    for boards_dir in boards_dirs:
+        for candidate in DoneBoardScanner().scan(boards_dir, policy, now):
+            jobs.append(
+                BoardArchiveJob(boards_dir=boards_dir, candidate=candidate)
+            )
+    return jobs
+
+
+def _archive_all(
+    jobs: list[BoardArchiveJob], apply: bool
+) -> tuple[BoardArchiveResult, ...]:
+    zipper = BoardZipper()
+    return tuple(
+        zipper.archive(job.candidate, job.boards_dir, apply)
+        for job in jobs
     )

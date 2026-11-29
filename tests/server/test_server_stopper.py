@@ -1,4 +1,4 @@
-"""Tests for ServerStopper with a fake process probe."""
+"""Tests for stop_server with a fake process probe."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 
 from workbench.server.server_pid_file import ServerPidFile
 from workbench.server.server_record import ServerRecord
-from workbench.server.server_stopper import ServerStopper
+from workbench.server.server_stopper import stop_server
 
 
 class FakeProbe:
@@ -35,14 +35,14 @@ def test_stop_returns_false_when_no_record(tmp_path: Path) -> None:
     pid_file = ServerPidFile(tmp_path / "server.json")
     probe = FakeProbe(False)
 
-    assert ServerStopper(pid_file, probe).stop() is False
+    assert stop_server(pid_file, probe) is False
     assert probe.pids == []
 
 
 def test_stop_kills_tree_and_removes_pid_file_when_gone_afterwards(tmp_path: Path) -> None:
     pid_file, probe = _stopper(tmp_path, survives=False)
 
-    assert ServerStopper(pid_file, probe).stop() is True
+    assert stop_server(pid_file, probe) is True
     assert probe.pids == [100]
     assert pid_file.read() is None
 
@@ -50,7 +50,7 @@ def test_stop_kills_tree_and_removes_pid_file_when_gone_afterwards(tmp_path: Pat
 def test_stop_keeps_pid_file_when_the_process_survives(tmp_path: Path) -> None:
     pid_file, probe = _stopper(tmp_path, survives=True)
 
-    assert ServerStopper(pid_file, probe).stop() is False
+    assert stop_server(pid_file, probe) is False
     assert probe.pids == [100]
     record = pid_file.read()
     assert record is not None and record.pid == 100

@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
+from workbench.notices import pane_status
 from workbench.notices.owner_id import OwnerId, OwnerKind
-from workbench.notices.pane_context_reader import PaneContextReader
 from workbench.notices.pane_recipient import PaneRecipient
 from workbench.panes.pane_registry import OrchestratorPane
 
@@ -27,8 +27,8 @@ def recipient(sender: FakeSender | None = None, panes: bool = True,
               idle: bool = True) -> tuple[PaneRecipient, FakeSender]:
     found = sender if sender is not None else FakeSender()
     pane = OrchestratorPane(surface="0") if panes else None
-    reader = PaneContextReader(status_file_of=lambda _owner: None)
-    obj = PaneRecipient(lambda _owner: pane, found, reader, lambda _o: idle)
+    obj = PaneRecipient(lambda _owner: pane, found,
+                        lambda _owner: None, lambda _o: idle)
     return obj, found
 
 
@@ -47,9 +47,10 @@ def test_reachable_when_a_pane_is_found() -> None:
 def test_context_percent_delegates_to_reader(tmp_path: Path) -> None:
     status = tmp_path / "status.toml"
     status.write_text("context_percent = 61.5\n", encoding="utf-8")
-    reader = PaneContextReader(status_file_of=lambda _owner: status)
-    obj = PaneRecipient(lambda _owner: OrchestratorPane(surface="0"),
-                        FakeSender(), reader, lambda _owner: True)
+    obj = PaneRecipient(
+        lambda _owner: OrchestratorPane(surface="0"), FakeSender(),
+        lambda owner: pane_status.read_context_percent(lambda _o: status, owner),
+        lambda _owner: True)
     assert obj.context_percent(MAIN) == 61.5
 
 

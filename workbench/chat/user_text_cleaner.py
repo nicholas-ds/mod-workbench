@@ -7,7 +7,7 @@ class UserTextCleaner:
     """Remove the dock context line from shown user text.
 
     ``CONTEXT_PREFIX`` starts the line the web dock prepends to an SDK
-    prompt; ``web/message_dock.js`` writes the same prefix.
+    prompt; ``web/src/features/dock/MessageDock.tsx`` writes the same prefix.
     """
 
     CONTEXT_PREFIX = "(The author is looking at board "

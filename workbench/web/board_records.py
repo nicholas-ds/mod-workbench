@@ -14,18 +14,18 @@ from workbench.boards.item_files import ItemKindDetector
 from workbench.mods.mod_registry import ModRegistry
 from workbench.boards.permanent_board import PermanentBoardRule
 from workbench.boards.queue import BlockingRule, QueueSorter
-from workbench.core.tables import Table, TableBuilder
+from workbench.core.tables import Table, build_table
 
 
 class BoardRecords:
     """Table rows and JSON records built from board entries."""
 
     def __init__(self, registry: ModRegistry, sorter: QueueSorter,
-                 table_builder: TableBuilder, kinds: ItemKindDetector,
+                 kinds: ItemKindDetector,
                  blocking: BlockingRule | None = None,
                  permanent: PermanentBoardRule | None = None) -> None:
         self._permanent = permanent if permanent is not None else PermanentBoardRule()
-        self._registry, self._sorter, self._table_builder = registry, sorter, table_builder
+        self._registry, self._sorter = registry, sorter
         self._kinds = kinds
         self._blocking = blocking if blocking is not None else BlockingRule()
 
@@ -60,7 +60,7 @@ class BoardRecords:
         failures = [item for item in listed if isinstance(item, BoardError)]
         rows = [self._row(entry) for entry in self._sorter.sort(entries)]
         rows.extend(self._error_row(failure) for failure in failures)
-        return self._table_builder.build(rows)
+        return build_table(rows)
 
     def _row(self, entry: BoardEntry) -> dict[str, object]:
         board = entry.board

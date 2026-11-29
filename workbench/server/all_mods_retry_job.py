@@ -9,7 +9,7 @@ from workbench.core.config import ModConfig
 from workbench.mods.mod_registry import ModRegistry
 from workbench.notices.delivery_retrier import DeliveryRetrier
 from workbench.notices.notice_dispatcher import NoticeDispatcher
-from workbench.notices.notice_dispatcher_factory import NoticeDispatcherFactory
+from workbench.notices.notice_dispatcher_factory import build_dispatcher
 from workbench.notices.owner_inbox import OwnerInbox
 from workbench.server.background_job import BackgroundJob
 
@@ -17,11 +17,12 @@ from workbench.server.background_job import BackgroundJob
 class AllModsRetryJob(BackgroundJob):
     """Redeliver the pending notices of every mod on a fixed interval."""
 
-    def __init__(self, registry: ModRegistry, dispatcher_factory: NoticeDispatcherFactory,
+    def __init__(self, registry: ModRegistry,
+                 dispatcher_of: Callable[[ModConfig], NoticeDispatcher],
                  sleep: Callable[[float], Awaitable[None]],
                  interval_seconds: float = 30.0) -> None:
         self._registry = registry
-        self._dispatcher_factory = dispatcher_factory
+        self._dispatcher_of = dispatcher_of
         self._sleep = sleep
         self._interval_seconds = interval_seconds
 
@@ -33,7 +34,7 @@ class AllModsRetryJob(BackgroundJob):
                 continue
             try:
                 inbox = OwnerInbox.of_mod(result.repo)
-                dispatcher: NoticeDispatcher = self._dispatcher_factory.build(result)
+                dispatcher: NoticeDispatcher = self._dispatcher_of(result)
                 retrier = DeliveryRetrier(inbox, dispatcher, self._sleep,
                                           self._interval_seconds)
                 total += retrier.retry_once()

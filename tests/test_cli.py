@@ -5,9 +5,8 @@ from pathlib import Path
 import pytest
 
 from workbench.__main__ import WorkbenchCommands
-from workbench.server.port_chooser import PortChooser
+from workbench.server.port_chooser import choose_port
 from workbench.server.serve_settings import DEFAULT_PORT
-from workbench.server.workbench_server import WorkbenchServer
 
 
 def test_init_subcommand_creates_config_and_folders(tmp_path: Path,
@@ -63,7 +62,7 @@ def test_check_broken_board_exits_one_and_prints_lines(
 def test_serve_subcommand_runs_server(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("WORKBENCH_PORT", raising=False)
     ports: list[int] = []
-    monkeypatch.setattr(WorkbenchServer, "run", lambda self, port: ports.append(port))
+    monkeypatch.setattr("workbench.__main__.serve", lambda port: ports.append(port))
 
     assert WorkbenchCommands().run(["serve"]) == 0
     assert WorkbenchCommands().run([]) == 0
@@ -72,15 +71,15 @@ def test_serve_subcommand_runs_server(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_port_flag_wins_over_env() -> None:
-    assert PortChooser(DEFAULT_PORT).choose("9000", "7000") == 9000
+    assert choose_port("9000", "7000", DEFAULT_PORT) == 9000
 
 
 def test_env_port_used_without_flag() -> None:
-    assert PortChooser(DEFAULT_PORT).choose(None, "9000") == 9000
+    assert choose_port(None, "9000", DEFAULT_PORT) == 9000
 
 
 def test_default_port_matches_the_hooks_in_user_settings() -> None:
-    assert PortChooser(DEFAULT_PORT).choose(None, None) == 8760
+    assert choose_port(None, None, DEFAULT_PORT) == 8760
 
 
 def test_bad_port_exits_2(capsys: pytest.CaptureFixture[str]) -> None:

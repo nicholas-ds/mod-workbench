@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from workbench.core.config import ModConfigLoader
+from workbench.core.config import load_config
 from workbench.mods.mod_init import ModInitializer
 
 
@@ -46,14 +46,14 @@ def test_init_does_not_overwrite(tmp_path: Path) -> None:
     assert (repo / "notes").is_dir()
 
 
-def test_init_output_loads_with_mod_config_loader(tmp_path: Path) -> None:
+def test_init_output_loads_with_load_config(tmp_path: Path) -> None:
     repo = tmp_path / "mod-a"
     repo.mkdir()
     platform = tmp_path / "platform"
     platform.mkdir()
     ModInitializer().init(repo, "Mod A", platform)
 
-    cfg = ModConfigLoader().load(repo)
+    cfg = load_config(repo)
 
     assert cfg.name == "Mod A"
     assert cfg.platform == platform
@@ -117,6 +117,6 @@ def test_loader_resolves_absolute_platform_to_folder(
     platform = _cross_drive_platform(repo, monkeypatch)
     ModInitializer().init(repo, "Mod A", platform)
 
-    cfg = ModConfigLoader().load(repo)
+    cfg = load_config(repo)
 
     assert cfg.platform == platform.resolve()

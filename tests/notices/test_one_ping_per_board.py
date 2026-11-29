@@ -7,7 +7,7 @@ from pathlib import Path
 
 from workbench.notices.loop_stage_deriver import LoopStageDeriver
 from workbench.notices.loop_tracker import LoopTracker
-from workbench.notices.loop_types import OwnerSignal, StallLimits
+from workbench.notices.loop_types import StallLimits
 from workbench.notices.notice_types import DeliveryRecord, DeliveryState, Notice
 from workbench.notices.owner_id import OwnerId
 from workbench.notices.owner_inbox import OwnerInbox
@@ -16,13 +16,6 @@ from workbench.notices.stuck_pinger import StuckPinger
 NOW = datetime(2026, 11, 24, 12, 0, 0, tzinfo=timezone.utc)
 OWNER = OwnerId.parse("pane:main-orchestrator")
 BOARD = "delivery-chips-rework"
-
-
-class _UntakenSignalReader:
-    """Reports that the owner never took any prompt."""
-
-    def read(self, owner: OwnerId) -> OwnerSignal | None:
-        return None
 
 
 class _NoNewBoardDetector:
@@ -63,7 +56,7 @@ def _deliver(inbox: OwnerInbox, notice: Notice, last_try: str) -> None:
 
 
 def _tracker(inbox: OwnerInbox, boards_dir: Path) -> LoopTracker:
-    return LoopTracker(inbox, _UntakenSignalReader(), _NoNewBoardDetector(),
+    return LoopTracker(inbox, lambda _owner: None, _NoNewBoardDetector(),
                        LoopStageDeriver(StallLimits()), boards_dir, lambda: NOW)
 
 

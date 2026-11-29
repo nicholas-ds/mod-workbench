@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -36,18 +37,14 @@ class FakeDispatcher:
         return record
 
 
-class FakeDispatcherFactory:
+def _dispatcher_of(redelivered: list[DeliveryRecord],
+                   fail_for: set[str]) -> Callable[[ModConfig], NoticeDispatcher]:
     """Build a recording dispatcher, or raise for the named mods."""
-
-    def __init__(self, redelivered: list[DeliveryRecord],
-                 fail_for: set[str]) -> None:
-        self._redelivered = redelivered
-        self._fail_for = fail_for
-
-    def build(self, cfg: ModConfig) -> NoticeDispatcher:
-        if cfg.name in self._fail_for:
+    def dispatcher_of(cfg: ModConfig) -> NoticeDispatcher:
+        if cfg.name in fail_for:
             raise RuntimeError("boom")
-        return FakeDispatcher(self._redelivered)  # type: ignore[return-value]
+        return FakeDispatcher(redelivered)  # type: ignore[return-value]
+    return dispatcher_of
 
 
 def _config(name: str, repo: Path) -> ModConfig:
@@ -78,7 +75,7 @@ def test_one_raising_mod_does_not_stop_the_next(tmp_path: Path) -> None:
     _pending_records(repo_b, 2)
     job = AllModsRetryJob(
         FakeRegistry([_config("ModA", repo_a), _config("ModB", repo_b)]),
-        FakeDispatcherFactory(redelivered, fail_for={"ModA"}),
+        _dispatcher_of(redelivered, {"ModA"}),
         _unused_sleep, interval_seconds=1.0)
 
     total = job.retry_all_once()
@@ -94,7 +91,7 @@ def test_mod_errors_are_skipped(tmp_path: Path) -> None:
     job = AllModsRetryJob(
         FakeRegistry([ModError(repo=tmp_path / "broken", reason="bad toml"),
                       _config("ModB", repo_b)]),
-        FakeDispatcherFactory(redelivered, fail_for=set()),
+        _dispatcher_of(redelivered, set()),
         _unused_sleep, interval_seconds=1.0)
 
     assert job.retry_all_once() == 1
@@ -113,7 +110,7 @@ def test_run_loops_until_sleep_is_cancelled(tmp_path: Path) -> None:
 
     job = AllModsRetryJob(
         FakeRegistry([_config("ModA", repo_a)]),
-        FakeDispatcherFactory(redelivered, fail_for=set()),
+        _dispatcher_of(redelivered, set()),
         sleep, interval_seconds=7.5)
 
     async def drive() -> None:
@@ -141,14 +138,13 @@ async def test_run_does_the_pass_in_a_worker_thread(tmp_path: Path) -> None:
                 loops_seen.append(False)
             return record
 
-    class ProbeFactory:
-        def build(self, cfg: ModConfig) -> NoticeDispatcher:
-            return LoopProbeDispatcher()  # type: ignore[return-value]
+    def dispatcher_of(cfg: ModConfig) -> NoticeDispatcher:
+        return LoopProbeDispatcher()  # type: ignore[return-value]
 
     async def stop(seconds: float) -> None:
         raise asyncio.CancelledError
 
-    job = AllModsRetryJob(FakeRegistry([_config("ModA", repo_a)]), ProbeFactory(),
+    job = AllModsRetryJob(FakeRegistry([_config("ModA", repo_a)]), dispatcher_of,
                           stop, interval_seconds=1.0)
     with pytest.raises(asyncio.CancelledError):
         await job.run()

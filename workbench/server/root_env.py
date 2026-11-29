@@ -6,13 +6,7 @@ import os
 from pathlib import Path
 
 
-class RootEnv:
-    """Read the mod root folders from one environment variable."""
-
-    def __init__(self, name: str, default: str) -> None:
-        self._name = name
-        self._default = default
-
-    def read(self) -> list[Path]:
-        raw = os.environ.get(self._name, self._default)
-        return [Path(part) for part in raw.split(os.pathsep) if part.strip()]
+def read_roots(name: str, default: str) -> list[Path]:
+    """Split the variable on the path separator and drop empty parts."""
+    raw = os.environ.get(name, default)
+    return [Path(part) for part in raw.split(os.pathsep) if part.strip()]

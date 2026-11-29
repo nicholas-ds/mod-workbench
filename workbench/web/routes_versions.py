@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
 
 from fastapi import APIRouter
 
 from workbench.versions.version_cache import VersionCache
-from workbench.versions.version_checker import VersionChecker
 from workbench.versions.version_report import VersionReport
 
 
 class VersionRoutes:
     """GET cached version reports, POST a forced refresh."""
 
-    def __init__(self, checker: VersionChecker, cache: VersionCache) -> None:
-        self._checker = checker
+    def __init__(self, check_versions: Callable[[], tuple[VersionReport, ...]],
+                 cache: VersionCache) -> None:
+        self._check_versions = check_versions
         self._cache = cache
         self.routes = APIRouter()
         self.routes.add_api_route("/api/versions", self.versions, methods=["GET"])
@@ -31,7 +32,7 @@ class VersionRoutes:
         return self._payload(self._check_and_save())
 
     def _check_and_save(self) -> tuple[VersionReport, ...]:
-        reports = self._checker.check()
+        reports = self._check_versions()
         self._cache.save(reports)
         return reports
 

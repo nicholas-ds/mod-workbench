@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from workbench.notices.owner_id import OwnerKind, OwnerId
-from workbench.notices.pane_context_reader import PaneContextReader
 from workbench.notices.recipient import Recipient, RecipientTraits
 from workbench.panes.pane_registry import OrchestratorPane
 from workbench.panes.pane_sender import PaneSender
@@ -15,11 +14,12 @@ class PaneRecipient(Recipient):
     """Send lines to and clear the orchestrator pane."""
 
     def __init__(self, find_pane: Callable[[OwnerId], OrchestratorPane | None],
-                 sender: PaneSender, context_reader: PaneContextReader,
+                 sender: PaneSender,
+                 context_percent_of: Callable[[OwnerId], float | None],
                  is_idle: Callable[[OwnerId], bool]) -> None:
         self._find_pane = find_pane
         self._sender = sender
-        self._context_reader = context_reader
+        self._context_percent_of = context_percent_of
         self._is_idle = is_idle
 
     @property
@@ -34,7 +34,7 @@ class PaneRecipient(Recipient):
         return self._find_pane(owner) is not None
 
     def context_percent(self, owner: OwnerId) -> float | None:
-        return self._context_reader.read(owner)
+        return self._context_percent_of(owner)
 
     def send_line(self, owner: OwnerId, line: str) -> bool:
         pane = self._find_pane(owner)

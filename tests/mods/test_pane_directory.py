@@ -6,14 +6,13 @@ from api_fixtures import make_mod_repo, make_other_repo
 from workbench.boards.answer_store import AnswerStore
 from workbench.boards.board_builder import BoardBuilder
 from workbench.boards.board_repository import BoardRepository
-from workbench.core.config import ModConfigLoader, ModDiscovery
 from workbench.boards.front_matter import FrontMatterParser
 from workbench.mods.mod_registry import ModRegistry
 from workbench.mods.pane_directory import PaneDirectory
 
 
 def make_registry(root: Path) -> ModRegistry:
-    return ModRegistry(ModDiscovery(ModConfigLoader()), [root],
+    return ModRegistry([root],
                        BoardRepository(FrontMatterParser(), BoardBuilder()),
                        AnswerStore())
 

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
 
-from workbench.handoff.handoff_nudger import HandoffNudger, HandoffScanSource
+from workbench.handoff.handoff_nudger import nudge_chat
+from workbench.handoff.handoff_types import HandoffReport
+from workbench.panes.chat_turn_sink import TurnSubmitter
 
 
 class NudgePost(BaseModel):
@@ -22,17 +25,17 @@ class NudgePost(BaseModel):
 class HandoffRoutes:
     """GET /api/handoff shows the report; POST /api/handoff/nudge nudges a chat."""
 
-    def __init__(self, scanner: HandoffScanSource, nudger: HandoffNudger) -> None:
-        self._scanner = scanner
-        self._nudger = nudger
+    def __init__(self, scan_of: Callable[[], HandoffReport], runner: TurnSubmitter) -> None:
+        self._scan_of = scan_of
+        self._runner = runner
         self.routes = APIRouter()
         self.routes.add_api_route("/api/handoff", self.report, methods=["GET"])
         self.routes.add_api_route("/api/handoff/nudge", self.nudge, methods=["POST"])
 
     def report(self) -> dict[str, object]:
-        return asdict(self._scanner.scan())
+        return asdict(self._scan_of())
 
     async def nudge(self, body: NudgePost) -> dict[str, bool]:
-        if not await self._nudger.nudge(body.kind, body.target):
+        if not await nudge_chat(self._runner, self._scan_of(), body.kind, body.target):
             raise HTTPException(status_code=404)
         return {"nudged": True}

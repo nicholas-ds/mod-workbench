@@ -8,7 +8,7 @@ import pytest
 from fastapi import FastAPI
 
 from workbench.server.background_job import BackgroundJob
-from workbench.server.workbench_server import WorkbenchServer
+from workbench.server.workbench_server import _lifespan
 
 
 class FakeJob(BackgroundJob):
@@ -39,7 +39,7 @@ class FakeJob(BackgroundJob):
 
 def _app_with(jobs: list[BackgroundJob]) -> FastAPI:
     app = FastAPI()
-    app.router.lifespan_context = WorkbenchServer()._lifespan(jobs)
+    app.router.lifespan_context = _lifespan(jobs)
     return app
 
 

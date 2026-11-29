@@ -5,9 +5,9 @@ import pytest
 from workbench.core.config import (
     ConfigError,
     ModConfig,
-    ModConfigLoader,
-    ModDiscovery,
     ModError,
+    discover_mods,
+    load_config,
 )
 
 CONFIG_TOML = "\n".join(
@@ -34,7 +34,7 @@ def make_repo(parent: Path, name: str, content: str = CONFIG_TOML) -> Path:
 
 def test_load_valid_config(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, "mod-a")
-    cfg = ModConfigLoader().load(repo)
+    cfg = load_config(repo)
     assert isinstance(cfg, ModConfig)
     assert cfg.name == "Test Mod"
     assert cfg.repo == repo
@@ -49,14 +49,13 @@ def test_load_valid_config(tmp_path: Path) -> None:
 def test_missing_name_raises(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, "mod-b", 'platform = ".."\n')
     with pytest.raises(ConfigError):
-        ModConfigLoader().load(repo)
+        load_config(repo)
 
 
 def test_discover_returns_error_for_bad_repo(tmp_path: Path) -> None:
     make_repo(tmp_path, "good")
     make_repo(tmp_path, "bad", 'boards = "boards"\n')
-    discovery = ModDiscovery(ModConfigLoader())
-    results = discovery.discover([tmp_path])
+    results = discover_mods([tmp_path])
     mods = [r for r in results if isinstance(r, ModConfig)]
     errors = [r for r in results if isinstance(r, ModError)]
     assert len(mods) == 1

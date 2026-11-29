@@ -1,5 +1,7 @@
-"""Tests for NoticeDispatcherFactory: built dispatcher and the fallback owner."""
+"""Tests for build_dispatcher: built dispatcher and the fallback owner."""
 
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 from workbench.chat.thread_registry import ThreadRegistry
@@ -7,7 +9,7 @@ from workbench.core.config import ModConfig
 from workbench.boards.board_types import Board
 from workbench.mods.pane_directory import ORCHESTRATOR_NAME, PaneEntry
 from workbench.notices.notice_dispatcher import NoticeDispatcher
-from workbench.notices.notice_dispatcher_factory import NoticeDispatcherFactory
+from workbench.notices.notice_dispatcher_factory import build_dispatcher
 from workbench.notices.notice_types import DeliveryState
 from workbench.notices.owner_id import OwnerId, OwnerKind
 from workbench.panes.pane_registry import OrchestratorPane
@@ -74,9 +76,11 @@ def _config(tmp_path: Path) -> ModConfig:
                      exports=tmp_path)
 
 
-def _factory(tmp_path: Path, sender: FakePaneSender,
-             chat_sink: FakeChatSink | None = None) -> NoticeDispatcherFactory:
-    return NoticeDispatcherFactory(
+def _dispatcher_of(tmp_path: Path, sender: FakePaneSender,
+                   chat_sink: FakeChatSink | None = None
+                   ) -> Callable[[ModConfig], NoticeDispatcher]:
+    return partial(
+        build_dispatcher,
         pane_directory=FakePaneDirectory(_entry(tmp_path, 'activity = "busy"\n')),
         pane_sender=sender, chat_sink=chat_sink,
         thread_registry=ThreadRegistry(tmp_path / "threads.json"),
@@ -91,9 +95,7 @@ def _board(tmp_path: Path) -> Board:
 
 
 def test_build_returns_dispatcher(tmp_path: Path) -> None:
-    factory = _factory(tmp_path, FakePaneSender())
-
-    dispatcher = factory.build(_config(tmp_path))
+    dispatcher = _dispatcher_of(tmp_path, FakePaneSender())(cfg=_config(tmp_path))
 
     assert isinstance(dispatcher, NoticeDispatcher)
 
@@ -101,7 +103,7 @@ def test_build_returns_dispatcher(tmp_path: Path) -> None:
 def test_no_owner_starts_a_new_session_in_the_repo(tmp_path: Path) -> None:
     chat_sink = FakeChatSink()
     sender = FakePaneSender()
-    dispatcher = _factory(tmp_path, sender, chat_sink).build(_config(tmp_path))
+    dispatcher = _dispatcher_of(tmp_path, sender, chat_sink)(cfg=_config(tmp_path))
 
     record = dispatcher.dispatch(_board(tmp_path), "question",
                                  "boards/open/b1/board.md")

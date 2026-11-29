@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from workbench.boards.board_types import BoardEntry
 from workbench.core.config import ModConfig
-from workbench.notices.notice_dispatcher_factory import NoticeDispatcherFactory
+from workbench.notices.notice_dispatcher import NoticeDispatcher
+from workbench.notices.notice_dispatcher_factory import build_dispatcher
 from workbench.notices.notice_events import (ANSWERS_EVENT, CLOSED_EVENT,
                                              REOPENED_EVENT, NoteNotice)
 from workbench.notices.notice_types import DeliveryState
@@ -19,8 +22,8 @@ GOOD_STATES = (DeliveryState.DELIVERED, DeliveryState.FRESH_STARTED)
 class BoardNoticeSender:
     """Send board events to the board owner: the dispatcher decides the route."""
 
-    def __init__(self, factory: NoticeDispatcherFactory) -> None:
-        self._factory = factory
+    def __init__(self, dispatcher_of: Callable[[ModConfig], NoticeDispatcher]) -> None:
+        self._dispatcher_of = dispatcher_of
 
     def notify(self, cfg: ModConfig, entry: BoardEntry, event: str) -> bool:
         return self._send(cfg, entry, event, self._event_file(cfg, entry, event))
@@ -29,7 +32,7 @@ class BoardNoticeSender:
         return self._send(cfg, entry, NOTE_EVENT, str(notice.path))
 
     def _send(self, cfg: ModConfig, entry: BoardEntry, event: str, file_path: str) -> bool:
-        dispatcher = self._factory.build(cfg)
+        dispatcher = self._dispatcher_of(cfg)
         record = dispatcher.dispatch(entry.board, event, file_path)
         return record.state in GOOD_STATES
 

@@ -33,8 +33,8 @@ class StubTracker:
     def __init__(self, snapshot: LoopSnapshot | None) -> None:
         self._snapshot = snapshot
 
-    def track(self, _record: object) -> LoopSnapshot | None:
-        return self._snapshot
+    def track_all(self, _records: object) -> list[LoopSnapshot]:
+        return [] if self._snapshot is None else [self._snapshot]
 
 
 def make_client(tmp_path: Path, stage: LoopStage | None = None,

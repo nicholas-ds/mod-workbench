@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Protocol
-
 from workbench.panes.chat_turn_sink import TurnSubmitter
 from workbench.handoff.handoff_types import FILES_KIND, REQUESTS_KIND, HandoffReport, HandoffRow
 
@@ -32,36 +30,23 @@ TEMPLATES = {
 }
 
 
-class HandoffScanSource(Protocol):
-    def scan(self) -> HandoffReport: ...
-
-
-class HandoffMessageComposer:
+def compose_handoff_message(row: HandoffRow) -> str:
     """Compose the nudge text of one handoff row from its kind."""
-
-    def compose(self, row: HandoffRow) -> str:
-        template, joiner = TEMPLATES[row.kind]
-        return template.format(items=joiner.join(row.items))
+    template, joiner = TEMPLATES[row.kind]
+    return template.format(items=joiner.join(row.items))
 
 
-class HandoffNudger:
+def _row_of(scan: HandoffReport, kind: str, target: str) -> HandoffRow | None:
+    for row in scan.rows:
+        if row.kind == kind and row.target == target:
+            return row
+    return None
+
+
+async def nudge_chat(runner: TurnSubmitter, scan: HandoffReport, kind: str, target: str) -> bool:
     """Submit one row's nudge text to the chat named by the row's target."""
-
-    def __init__(self, scanner: HandoffScanSource, composer: HandoffMessageComposer,
-                 runner: TurnSubmitter) -> None:
-        self._scanner = scanner
-        self._composer = composer
-        self._runner = runner
-
-    async def nudge(self, kind: str, target: str) -> bool:
-        row = self._row_of(kind, target)
-        if row is None:
-            return False
-        await self._runner.submit(target, self._composer.compose(row))
-        return True
-
-    def _row_of(self, kind: str, target: str) -> HandoffRow | None:
-        for row in self._scanner.scan().rows:
-            if row.kind == kind and row.target == target:
-                return row
-        return None
+    row = _row_of(scan, kind, target)
+    if row is None:
+        return False
+    await runner.submit(target, compose_handoff_message(row))
+    return True
