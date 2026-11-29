@@ -25,6 +25,7 @@ class TurnBook:
         self._pumps: dict[str, asyncio.Task[None]] = {}
         self._holds: dict[str, set[str]] = {}
         self._queued: dict[str, deque[str]] = {}
+        self._stops: set[str] = set()
 
     def is_running(self, name: str) -> bool:
         return name in self._running
@@ -38,6 +39,13 @@ class TurnBook:
         self._running.discard(name)
         self._logs.pop(name, None)
         self._pumps.pop(name, None)
+        self._stops.discard(name)
+
+    def request_stop(self, name: str) -> None:
+        self._stops.add(name)
+
+    def stop_requested(self, name: str) -> bool:
+        return name in self._stops
 
     def log_of(self, name: str) -> TurnEventLog | None:
         return self._logs.get(name)

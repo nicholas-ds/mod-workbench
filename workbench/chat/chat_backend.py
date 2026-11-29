@@ -21,6 +21,7 @@ from workbench.chat.chat_event import (
     KIND_CLEARED,
     KIND_PERMISSION,
     KIND_PERMISSION_SETTLED,
+    KIND_RESULT,
     KIND_USER,
 )
 from workbench.chat.handoff_inbox import HandoffInbox
@@ -31,6 +32,8 @@ from workbench.chat.session_summary import SessionSummary
 from workbench.chat.slash_command_lister import SlashCommandInfo
 from workbench.chat.turn_book import TurnBook
 from workbench.chat.turn_event_log import TurnEventLog
+
+STOP_GRACE_SECONDS = 5.0
 
 
 @dataclass(frozen=True)
@@ -66,9 +69,15 @@ class SessionView:
 class ChatBackend(ABC):
     """Drive one chat turn at a time per named session, backend-agnostic."""
 
-    def __init__(self, book: TurnBook, permissions: PendingPermissionStore) -> None:
+    def __init__(
+        self,
+        book: TurnBook,
+        permissions: PendingPermissionStore,
+        stop_grace_seconds: float = STOP_GRACE_SECONDS,
+    ) -> None:
         self._book = book
         self._permissions = permissions
+        self._stop_grace_seconds = stop_grace_seconds
         self._inbox = HandoffInbox()
 
     async def run(self, name: str, command: ChatCommand) -> AsyncIterator[ChatEvent]:
@@ -132,8 +141,16 @@ class ChatBackend(ABC):
         self._inbox.put(name, block)
 
     async def stop(self, name: str) -> None:
+        self._book.request_stop(name)
         await self._interrupt(name)
         self._deny(self._book.take_holds(name))
+        # An aborted run writes no idle marker, so the pump may never finish
+        # on its own; give it the grace window, then cancel it.
+        pump = self._book.pump_of(name)
+        if pump is not None:
+            done, _ = await asyncio.wait({pump}, timeout=self._stop_grace_seconds)
+            if not done:
+                pump.cancel()
 
     async def retire(self, name: str) -> None:
         """Kill a retired chat: stop its turn, drop its memory and queued text."""
@@ -166,6 +183,10 @@ class ChatBackend(ABC):
                 self._inbox.put(name, handoff)
             log.append(ChatEvent(kind=KIND_ERROR, text=str(exc)))
         finally:
+            if self._book.stop_requested(name) and not any(
+                event.kind == KIND_RESULT for event in log.events()
+            ):
+                log.append(ChatEvent(kind=KIND_RESULT, text="Stopped."))
             log.finish()
             self._book.end(name)
             self._start_queued(name)

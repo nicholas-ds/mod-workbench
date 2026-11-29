@@ -160,10 +160,12 @@ async def test_stop_interrupts_running_session(tmp_path: Path) -> None:
 
     task = asyncio.create_task(consume())
     await asyncio.wait_for(got_card.wait(), 2.0)
+    factory.clients[0].polls.append(Poll(False))
     await runner.stop("coder")
     assert factory.clients[0].interrupts == ["s-new"]
-    factory.clients[0].polls.append(
-        Poll(False, [idle_msg("m-i"), assistant_msg("ok", "m-t"), user_msg("go")])
-    )
-    permissions.answer(events[-1].detail, True)
+    assert runner.is_running("coder") is False
     await asyncio.wait_for(task, 2.0)
+    settled = events[-2]
+    assert settled.kind == KIND_PERMISSION_SETTLED
+    assert settled.text == "denied"
+    assert events[-1] == ChatEvent(kind=KIND_RESULT, text="Stopped.")

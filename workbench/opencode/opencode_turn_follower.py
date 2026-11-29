@@ -32,7 +32,9 @@ class TurnProgress:
     pending_reply: bool
     prompt_seen: bool = False
 
-    def is_finished(self, active: bool) -> bool:
+    def is_finished(self, active: bool, stopped: bool = False) -> bool:
+        if stopped:
+            return not active
         return self.idle_seen and not active and not self.pending_reply
 
 
@@ -74,7 +76,7 @@ class OpencodeTurnFollower:
         while True:
             progress = await self._poll(name, client, session_id, log, progress)
             active = await client.is_active(session_id)
-            if progress.is_finished(active):
+            if progress.is_finished(active, self._book.stop_requested(name)):
                 self._settle_idle(log, progress)
                 return
             if time.monotonic() >= deadline:

@@ -5,7 +5,6 @@ from pathlib import Path
 
 from workbench.chat.chat_command import COMMAND_CLEAR, COMMAND_PROMPT, ChatCommand
 from workbench.chat.chat_event import (
-    KIND_ERROR,
     KIND_CLEARED,
     KIND_NOTICE,
     KIND_RESULT,
@@ -86,16 +85,17 @@ async def test_submit_during_a_running_turn_queues_behind_it() -> None:
 async def test_clear_drops_a_queued_text() -> None:
     release = asyncio.Event()
     runner, factory = make_held_runner(release, (make_result("s1"),))
+    runner._stop_grace_seconds = 0.05
     stream = runner.run("coder", ChatCommand(COMMAND_PROMPT, "first"))
     assert await stream.__anext__() == ChatEvent(KIND_TEXT, "hi")
     await runner.submit("coder", "queued")
     notice = await collect(runner, "coder", ChatCommand(COMMAND_CLEAR, ""))
     assert notice == (ChatEvent(KIND_CLEARED, "Chat cleared."),)
     release.set()
-    error = ChatEvent(KIND_ERROR, "The Claude session ended before the turn finished.")
+    stopped = ChatEvent(KIND_RESULT, "Stopped.")
     closed = ChatEvent(KIND_NOTICE, "Session closed.")
     cleared = ChatEvent(KIND_CLEARED, "Chat cleared.")
-    assert tuple([event async for event in stream]) == (closed, cleared, error)
+    assert tuple([event async for event in stream]) == (closed, cleared, stopped)
     assert not runner.is_running("coder")
     assert len(factory.clients) == 1
     assert factory.clients[0].calls == [

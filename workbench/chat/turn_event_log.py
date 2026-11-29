@@ -42,9 +42,12 @@ class TurnEventLog:
     async def follow(self) -> AsyncIterator[ChatEvent]:
         seq = self._start_seq - 1
         while True:
-            for sequenced in self._slice(seq):
-                yield sequenced.event
-                seq = sequenced.seq
+            pending = self._slice(seq)
+            if pending:
+                for sequenced in pending:
+                    yield sequenced.event
+                    seq = sequenced.seq
+                continue
             if self._finished:
                 return
             waiter = asyncio.Event()
