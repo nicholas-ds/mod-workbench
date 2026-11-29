@@ -12,7 +12,7 @@ INPUTS = (
     {"command": "git status"},
     {"file_path": "workbench/chat_event.py"},
     {"filePath": "workbench/chat_event.py"},
-    {"path": "web/message_dock.js"},
+    {"path": "web/src/features/dock/MessageDock.tsx"},
     {"description": "read the board", "pattern": "*.py"},
     {"command": "echo one\necho two  " + "x" * 200},
 )

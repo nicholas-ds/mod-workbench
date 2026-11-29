@@ -23,3 +23,7 @@ demo/**/LOG.md
 /unused-ids.json
 scripts/start-workbench-hidden.vbs
 scripts/sdk_spike.py
+
+# web build
+web/node_modules/
+web/dist/
