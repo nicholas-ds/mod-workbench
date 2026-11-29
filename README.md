@@ -1,8 +1,8 @@
 # mod-workbench
 
-A local control room for running AI coding agents across many repos. It is a web app plus a set of files, hooks and scripts that the agents and orchestrators can use in their workflows. You run the agents. The workbench shows what they do, queues what they need from you, and records the result.
+A local web app plus files, hooks and scripts for AI coding agents that work across several repos. You run the agents. The workbench shows their boards, status and messages, and writes your answers back to files.
 
-It started as the hub for a set of Starfield mods, where research, build and worker agents run side by side. The core has no Starfield code, so it works for any project. It is built and tested on Windows. Linux and macOS support is new and not yet tested on a real machine.
+It was built for a set of Starfield mod repos. The core has no Starfield code. It is built and tested on Windows. Linux and macOS support is new and not yet tested on a real machine.
 
 ## What it does
 
@@ -12,27 +12,27 @@ An agent that needs a decision writes a board: a question, a draft, a render or 
 
 ### Agent overview
 
-One page lists every repo and every agent, and whether each agent is working or idle. Hooks in the agents' sessions write this state to disk.
+One page lists each repo and each agent, and whether each agent is working or idle. Hooks in the agents' sessions write this state to disk.
 
-### Orchestration
+### Messages
 
-Each repo has one orchestrator agent. It splits work into small tasks, sends them to cheap worker agents (OpenCode, GLM by default), reviews the results and commits. You can message any agent from the page, or wake all orchestrators to audit their tasks.
+You can message an agent from the page. A wake button sends a message to all orchestrator agents.
 
 ### Chat
 
 Talk to Claude (Agent SDK) or OpenCode agents from the page. You can also type into agents that already run in a wmux terminal pane.
 
-### Guard rails
+### Stop hook
 
-A stop hook stops an agent from going idle while it still owes you a board. Agents never wait for you. They continue on defaults.
+A Claude Code stop hook can block an agent from stopping when it has no open board.
 
 ### Task tracking
 
-A master `tracking.md` lists each repo's open tasks and what waits on you. Handoff prompts carry a finished task into a clean session.
+The home page shows a master `tracking.md` with each repo's open tasks.
 
 ### Housekeeping
 
-Done boards are archived to zip files. Windows toasts warn you about blocking questions and failed tests.
+Done boards are archived to zip files. On Windows, toasts warn you about blocking questions and failed tests.
 
 ## How it works
 
@@ -41,15 +41,7 @@ Plain files in each repo are the source of truth.
 1. Each repo has a `workbench.toml` that names its folders for boards, status, messages and tracking.
 2. Agents write files: boards, status, replies.
 3. A file watcher feeds the web page live. You answer there, and the server writes `answers.json`, notes and messages.
-4. The server then tells the agent, by typing a line into its terminal pane or sending a chat turn.
-
-## A typical session
-
-1. Start the server and open the page.
-2. Agents in each repo raise boards for what they plan and what they need.
-3. You work down the queue. Blocking questions come first.
-4. Agents get your answers, rework where needed and continue.
-5. Each finished task ends with a handoff prompt and a fresh session.
+4. The server can notify the agent: it types a line into the agent's wmux pane or sends a chat turn.
 
 ## Screenshots
 
@@ -65,7 +57,7 @@ A permanent status board shows each repo's phase and open tasks as a styled page
 
 ![A status page on the whiteboard](docs/img/whiteboard-status.png)
 
-The overview page lists open boards, agents with their state, and the status of every mod.
+The overview page lists open boards, agents with their state, and the status of each repo.
 
 ![The overview page](docs/img/orchestration.jpg)
 
@@ -75,8 +67,9 @@ The message popup floats over every page. Drag it anywhere on the screen. Here i
 
 ## Requirements
 
-- Windows. The app uses Windows toast notifications and Windows scripts.
+- Windows. Linux and macOS are not yet tested.
 - Python 3.11 or later.
+- Node.js and npm, to build the web UI.
 - Optional: Claude Code. The web chat uses the Claude Agent SDK, and two scripts are Claude Code hooks.
 - Optional: OpenCode. The GLM chat starts an `opencode serve` process.
 - Optional: wmux. The message box can type text into wmux terminal panes.
@@ -95,6 +88,14 @@ Linux/macOS:
 ```
 python3 -m venv .venv
 .venv/bin/python -m pip install fastapi uvicorn watchfiles pyyaml psutil pillow claude-agent-sdk==0.2.180 httpx pytest pytest-asyncio
+```
+
+Build the web UI once, and again after each change under `web/`:
+
+```
+cd web
+npm install
+npm run build
 ```
 
 `python` in the commands below means the venv Python: `.venv\Scripts\python` on Windows, `.venv/bin/python` on Linux/macOS.
