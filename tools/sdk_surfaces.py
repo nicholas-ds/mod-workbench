@@ -1,6 +1,6 @@
 """Write docs/sdk-chat/sdk-surfaces.md and opencode-surfaces.md. Run again after an SDK or OpenCode update.
 
-Usage: .venv/Scripts/python scripts/sdk_surfaces.py <opencode-spec.json>
+Usage: .venv/Scripts/python tools/sdk_surfaces.py <opencode-spec.json>
 Get the spec with: opencode api --standalone GET /openapi.json > spec.json (OpenCode 2.3.0).
 """
 
@@ -12,11 +12,13 @@ import re
 import sys
 from pathlib import Path
 
-from workbench.surfaces.export_grouper import ExportGrouper
-from workbench.surfaces.opencode_endpoint_reader import OpencodeEndpointReader
-from workbench.surfaces.sdk_dictionary_builder import SdkDictionaryBuilder
-from workbench.surfaces.sdk_surface_reader import SdkSourceReader
-from workbench.surfaces.surface_markdown_writer import SurfaceMarkdownWriter
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.surfaces.export_grouper import ExportGrouper
+from tools.surfaces.opencode_endpoint_reader import OpencodeEndpointReader
+from tools.surfaces.sdk_dictionary_builder import SdkDictionaryBuilder
+from tools.surfaces.sdk_surface_reader import SdkSourceReader
+from tools.surfaces.surface_markdown_writer import SurfaceMarkdownWriter
 
 OUT_DIR = Path(__file__).resolve().parent.parent / "docs" / "sdk-chat"
 MODULE_FILES = ("types.py", "client.py", "query.py", "__init__.py", "_internal/sessions.py",

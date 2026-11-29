@@ -1,6 +1,6 @@
 """ExportGrouper puts exported names into groups by naming pattern."""
 
-from workbench.surfaces.export_grouper import ExportGrouper
+from tools.surfaces.export_grouper import ExportGrouper
 
 
 def test_hook_inputs_group_together() -> None:

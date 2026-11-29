@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from workbench.game.testspec import SpecError, SpecLoader, SpecValidator
+from tools.game.testspec import SpecError, SpecLoader, SpecValidator
 
 REGISTERED_BASELINES = frozenset({"baseline-main"})
 TEST_SLOT = "quicksave"

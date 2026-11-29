@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts.restore_test_slot import RestoreCli
-from workbench.game.testslot import (
+from tools.restore_test_slot import RestoreCli
+from tools.game.testslot import (
     DirSnapshotter,
     FileHasher,
     MainSaveVerifier,

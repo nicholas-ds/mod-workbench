@@ -2,7 +2,7 @@
 
 Package `claude-agent-sdk` 0.2.180. It bundles Claude Code CLI 2.1.321.
 
-Generated from the package source by `scripts/sdk_surfaces.py`. Do not edit by hand.
+Generated from the package source by `tools/sdk_surfaces.py`. Do not edit by hand.
 
 ## Map: every exported name by group
 

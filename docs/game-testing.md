@@ -32,7 +32,7 @@ Status: draft for approval. Date: 2026-11-07. Rule R6.
 
 ### One script for backup and restore
 
-- One script does steps 1 to 4 of section 5: `scripts/restore_test_slot.py`. One command runs it.
+- One script does steps 1 to 4 of section 5: `tools/restore_test_slot.py`. One command runs it.
 - The script checks the baseline hash, backs up the main save folder, writes the baseline copy into the test slot, and checks the result hash.
 - The script exits with code 0 on success. It exits with a non-zero code and a one-line reason on any failure.
 - The script takes no arguments for a normal run. Optional flag: `--dry-run` prints what it would do.

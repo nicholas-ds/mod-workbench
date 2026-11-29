@@ -197,4 +197,4 @@ Do not put a raw SWF on a board. It draws blank. Render a PNG with the owning re
 An orchestrator may end a turn only when its repo has an open board, or its status file says `phase = "finished"` and `summary = "<one line>"`. A board tagged `permanent` does not satisfy this gate, so the hook still blocks when your only open boards are permanent ones. Otherwise the hook blocks the stop once. The hook also saves your last chat message as `messages/replies/<id>.md` for each unhandled author message and moves the message to `messages/done/`. Write the reply file yourself when you want exact text.
 
 ## SDK tools
-Read `docs/sdk-chat/sdk-surfaces.md`, `opencode-surfaces.md` and `sdk-highlights.md` before you build a new workbench tool. They list every SDK connection point. Regenerate with `scripts/sdk_surfaces.py` after an update.
+Read `docs/sdk-chat/sdk-surfaces.md`, `opencode-surfaces.md` and `sdk-highlights.md` before you build a new workbench tool. They list every SDK connection point. Regenerate with `tools/sdk_surfaces.py` after an update.

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from workbench.surfaces.surface_markdown_writer import EndpointSurface
+from tools.surfaces.surface_markdown_writer import EndpointSurface
 
 _HTTP_METHODS = ("get", "post", "put", "patch", "delete")
 

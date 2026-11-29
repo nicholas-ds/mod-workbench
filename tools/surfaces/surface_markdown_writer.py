@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from workbench.surfaces.sdk_surface_reader import ClassSurface, FieldSurface, FunctionSurface
+from tools.surfaces.sdk_surface_reader import ClassSurface, FieldSurface, FunctionSurface
 
 
 @dataclass(frozen=True)

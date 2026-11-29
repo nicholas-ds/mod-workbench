@@ -1,6 +1,6 @@
 """OpencodeEndpointReader groups spec operations by the first path segment."""
 
-from workbench.surfaces.opencode_endpoint_reader import OpencodeEndpointReader
+from tools.surfaces.opencode_endpoint_reader import OpencodeEndpointReader
 
 SPEC = {"paths": {
     "/session": {"get": {"summary": "List sessions"}, "post": {"description": "Create a session"}},

@@ -1,6 +1,6 @@
 """SdkSourceReader reads classes, fields with attribute docs, methods and exports from source text."""
 
-from workbench.surfaces.sdk_surface_reader import SdkSourceReader
+from tools.surfaces.sdk_surface_reader import SdkSourceReader
 
 SOURCE = '''
 __all__ = ["Thing", "make"]

@@ -39,4 +39,4 @@ Groups with the most operations: `/api` (58), `/session` (27), `/experimental` (
 
 ## Update awareness
 
-The SDK bundles its own copy of Claude Code (CLI 2.1.321 inside SDK 0.2.180). The installed `claude` is 2.1.322 and OpenCode is 1.19.3. A version check for all three is being built (see tracking). After any update, run `scripts/sdk_surfaces.py` again and read the diff of the two dictionary files to see what is new.
+The SDK bundles its own copy of Claude Code (CLI 2.1.321 inside SDK 0.2.180). The installed `claude` is 2.1.322 and OpenCode is 1.19.3. A version check for all three is being built (see tracking). After any update, run `tools/sdk_surfaces.py` again and read the diff of the two dictionary files to see what is new.
