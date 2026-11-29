@@ -24,4 +24,4 @@ Not verified: halation (light bleeding around bright text). The search found not
 
 ## Result
 
-The author chose the StarExplorer palette. Pure comfort tuning looked washed out, so the author set 70% vibrancy: 70% of the way from the comfort set to the original colors. Dark ink contrast is 4.8:1 or higher on every clay color. The locked values are in `docs/design-standard.md` and `web/tokens.css`.
+The author chose the StarExplorer palette. Pure comfort tuning looked washed out, so the author set 70% vibrancy: 70% of the way from the comfort set to the original colors. Dark ink contrast is 4.8:1 or higher on every clay color. The locked values are in `docs/design-standard.md` and `web/src/styles/tokens.css`.

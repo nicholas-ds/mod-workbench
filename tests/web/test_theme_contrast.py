@@ -17,7 +17,7 @@ def read_hex_tokens(css: str) -> dict[str, str]:
 
 
 def read_themes() -> tuple[dict[str, str], dict[str, str]]:
-    classic_css, calm_css = (WEB / "tokens.css").read_text(encoding="utf-8").split(CALM_MARKER)
+    classic_css, calm_css = (WEB / "src" / "styles" / "tokens.css").read_text(encoding="utf-8").split(CALM_MARKER)
     return read_hex_tokens(classic_css), read_hex_tokens(calm_css)
 
 

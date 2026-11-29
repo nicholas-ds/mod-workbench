@@ -45,11 +45,11 @@ card = self.card_builder.build(front_matter)
 ## Design standard
 
 - The UI follows `docs/design-standard.md`. It comes from the StarExplorer project: its palette, spacing, type and clay shapes.
-- All colors, spacing and type come from `web/tokens.css`. Shapes come from `web/clay.css`. No hex value outside `tokens.css`.
+- All colors, spacing and type come from `web/src/styles/tokens.css`. Shapes come from `web/src/styles/clay.css`. No hex value outside `tokens.css`.
 - Use only StarExplorer colors and their complements (hue rotated 180 degrees). A surface and its accent are complements. No other hue.
 - Dark only. There is no light theme. Greyscale is an option for tired eyes.
 - A change to the standard needs the author's approval.
-- **Whiteboard text pages use the clay base style (hard rule, author, 2026-11-08).** Any whiteboard page that is not a screenshot of something real (text, tables, diagrams as HTML) must be built from `mod-workbench/docs/board-html-template.html`: clay cards, tokens, the style marker. Plain text on white is a defect. Calm colors only: cream page and cards, palette hues only as light tints or thin edges, never solid saturated fills. `python -m workbench check` rejects an HTML item without the marker. Every new workbench element or feature is styled from `web/tokens.css` and `web/clay.css`.
+- **Whiteboard text pages use the clay base style (hard rule, author, 2026-11-08).** Any whiteboard page that is not a screenshot of something real (text, tables, diagrams as HTML) must be built from `mod-workbench/docs/board-html-template.html`: clay cards, tokens, the style marker. Plain text on white is a defect. Calm colors only: cream page and cards, palette hues only as light tints or thin edges, never solid saturated fills. `python -m workbench check` rejects an HTML item without the marker. Every new workbench element or feature is styled from `web/src/styles/tokens.css` and `web/src/styles/clay.css`.
 
 ## Worker task size (enforced)
 

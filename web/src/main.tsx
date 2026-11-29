@@ -3,19 +3,19 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter } from "react-router-dom";
 import { App } from "./app/App";
-import "../tokens.css";
-import "../clay.css";
-import "../scrollbar.css";
-import "../layout.css";
-import "../bezel.css";
-import "../dock.css";
-import "../chat.css";
-import "../working.css";
-import "../versions.css";
-import "../handoff.css";
-import "../loop_pill.css";
-import "../look_menu.css";
-import "../markdown.css";
+import "./styles/tokens.css";
+import "./styles/clay.css";
+import "./styles/scrollbar.css";
+import "./styles/layout.css";
+import "./styles/bezel.css";
+import "./styles/dock.css";
+import "./styles/chat.css";
+import "./styles/working.css";
+import "./styles/versions.css";
+import "./styles/handoff.css";
+import "./styles/loop_pill.css";
+import "./styles/look_menu.css";
+import "./styles/markdown.css";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } },

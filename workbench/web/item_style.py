@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-_STYLE_FILES = ("tokens.css", "scrollbar.css")
+_STYLE_FILES = ("src/styles/tokens.css", "src/styles/scrollbar.css")
 _COLOR_SCHEME = re.compile(r"color-scheme\s*:[^;]*;")
 _HEAD_CLOSE = re.compile(r"</head\s*>", re.IGNORECASE)
 

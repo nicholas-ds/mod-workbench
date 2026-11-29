@@ -1,11 +1,11 @@
 # Design standard
 
 Source: the StarExplorer project (`E:\Programs\Unity\Projects\StarExplorer`): `theme.uss`, `PlanetView.cs`, `art-backlog.md`, and the concept art. The author chose this standard on 2026-11-07 and picked the StarExplorer palette with eye-comfort tuning. Flipped and mixed variants were dropped. It starts as the standard for mod-workbench and may apply to other projects.
-Implementation: `web/tokens.css` (variables) and `web/clay.css` (shapes). Visual reference: `docs/board-clay.html`.
+Implementation: `web/src/styles/tokens.css` (variables) and `web/src/styles/clay.css` (shapes). Visual reference: `docs/board-clay.html`.
 
 ## Rules
 
-- All UI colors, spacing and type come from `web/tokens.css`. No hex value appears in any other file.
+- All UI colors, spacing and type come from `web/src/styles/tokens.css`. No hex value appears in any other file.
 - A change to the palette, the scales or the shapes needs the author's approval (rule R3).
 - Colors that data controls (tags, states) come from fields in files. A field names a palette entry, for example `sienna`. It never holds a raw hex value.
 
@@ -117,4 +117,4 @@ Same scale as StarExplorer.
 
 ## Themes (author request, 2026-11-12)
 
-Two themes share one set of hues. Classic is the default values in `web/tokens.css`. Calm is the last block of `web/tokens.css` (`data-theme="calm"`): less saturation on large areas, a softer highlight. The header buttons "classic" and "calm" switch them and the choice is stored in the browser. The message dock keeps classic colors in both themes (class `theme-classic`). Details and numbers: `docs/color-value-principles.md`.
+Two themes share one set of hues. Classic is the default values in `web/src/styles/tokens.css`. Calm is the last block of `web/src/styles/tokens.css` (`data-theme="calm"`): less saturation on large areas, a softer highlight. The header buttons "classic" and "calm" switch them and the choice is stored in the browser. The message dock keeps classic colors in both themes (class `theme-classic`). Details and numbers: `docs/color-value-principles.md`.

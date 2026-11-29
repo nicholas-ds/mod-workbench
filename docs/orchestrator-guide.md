@@ -116,7 +116,7 @@ Render PNGs (a mesh or object on a plain background) must be square or 16:9, at 
 
 Game screenshots come from the orchestrator that tests the game (see below). Do not invent screenshots.
 
-> - **Whiteboard text pages use the clay base style (hard rule, author, 2026-11-08).** Any whiteboard page that is not a screenshot of something real (text, tables, diagrams as HTML) must be built from `mod-workbench/docs/board-html-template.html`: clay cards, tokens, the style marker. Plain text on white is a defect. Calm colors only: cream page and cards, palette hues only as light tints or thin edges, never solid saturated fills. `python -m workbench check` rejects an HTML item without the marker. Every new workbench element or feature is styled from `web/tokens.css` and `web/clay.css`.
+> - **Whiteboard text pages use the clay base style (hard rule, author, 2026-11-08).** Any whiteboard page that is not a screenshot of something real (text, tables, diagrams as HTML) must be built from `mod-workbench/docs/board-html-template.html`: clay cards, tokens, the style marker. Plain text on white is a defect. Calm colors only: cream page and cards, palette hues only as light tints or thin edges, never solid saturated fills. `python -m workbench check` rejects an HTML item without the marker. Every new workbench element or feature is styled from `web/src/styles/tokens.css` and `web/src/styles/clay.css`.
 
 ## Reading the answers
 
