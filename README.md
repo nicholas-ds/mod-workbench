@@ -1,6 +1,6 @@
 # mod-workbench
 
-A local control room for running several AI coding agents across several repos. It is a web app plus a set of files, hooks and scripts. You run the agents. The workbench shows what they do, queues what they need from you, and records the result.
+A local control room for running AI coding agents across many repos. It is a web app plus a set of files, hooks and scripts that the agents and orchestrators can use in their workflows. You run the agents. The workbench shows what they do, queues what they need from you, and records the result.
 
 It started as the hub for a set of Starfield mods, where research, build and worker agents run side by side. The core has no Starfield code, so it works for any project. It is built and tested on Windows. Linux and macOS support is new and not yet tested on a real machine.
 
@@ -36,7 +36,7 @@ Done boards are archived to zip files. Windows toasts warn you about blocking qu
 
 ## How it works
 
-Plain files in each repo are the source of truth. There is no database.
+Plain files in each repo are the source of truth.
 
 1. Each repo has a `workbench.toml` that names its folders for boards, status, messages and tracking.
 2. Agents write files: boards, status, replies.
@@ -69,7 +69,7 @@ The overview page lists open boards, agents with their state, and the status of 
 
 ![The overview page](docs/img/orchestration.jpg)
 
-The message popup sits at the right edge of every page. Here it floats over a status board, with the conversation open.
+The message popup floats over every page. Drag it anywhere on the screen. Here it sits over a status board, with the conversation open.
 
 ![The message popup with a conversation open](docs/img/chat-popup-board.png)
 
