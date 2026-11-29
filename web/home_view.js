@@ -1,14 +1,13 @@
 // The home page: mod rail, open boards in queue order, status tables per mod.
 
 import { AgentsView } from "./agents_view.js";
-import { ActivityReader } from "./activity_reader.js";
 import { DomBuilder } from "./dom_builder.js";
-import { LoopPillView } from "./loop_pill.js";
 import { ScrollableTable } from "./scrollable_table.js";
 import { OverviewView } from "./overview_view.js";
+import { RailView } from "./rail_view.js";
+import { RenderGeneration } from "./render_generation.js";
 import { StatusView } from "./status_view.js";
 import { TableView } from "./table_view.js";
-import { WakeButton } from "./wake_button.js";
 import { ViewContext } from "./view_context.js";
 
 export class HomeView {
@@ -21,7 +20,8 @@ export class HomeView {
     this._status = new StatusView(new TableView());
     this._overview = new OverviewView();
     this._agents = new AgentsView(new TableView());
-    this._wakeButton = new WakeButton(api);
+    this._railView = new RailView(api, (name) => this._toggleFilter(name), () => this._refreshRailCounts());
+    this._homeRenders = new RenderGeneration();
     this._filter = null;
     this._showBoardList = true;
     this._section = "mods";
@@ -58,6 +58,7 @@ export class HomeView {
 
   openBoard(mod, id) {
     this._showBoardList = false;
+    this._homeRenders.next();
     return this._boardView.open(mod, id);
   }
 
@@ -68,7 +69,7 @@ export class HomeView {
 
   _shell() {
     const layout = DomBuilder.el("div", "layout");
-    layout.appendChild(this._rail([]));
+    layout.appendChild(this._railView.render([], this._loops, this._filter));
     layout.appendChild(DomBuilder.el("section", "main"));
     this._root.replaceChildren(layout);
     this._refreshRailCounts().catch((error) => this._notice(String(error)));
@@ -78,7 +79,10 @@ export class HomeView {
   async refresh() {
     try {
       if (this._showBoardList) {
-        this._root.replaceChildren(await this._page());
+        const generation = this._homeRenders.next();
+        const page = await this._page();
+        if (!this._homeRenders.isLatest(generation)) return;
+        this._root.replaceChildren(page);
         this._announceHome();
       } else {
         await this._refreshRailCounts();
@@ -93,7 +97,7 @@ export class HomeView {
     const mods = await this._api.mods();
     const healthy = this._healthy(mods.rows);
     await this._fetchLoops(healthy);
-    const rail = this._rail(healthy);
+    const rail = this._railView.render(healthy, this._loops, this._filter);
     const oldRail = this._root.querySelector(".rail");
     if (!oldRail) return;
     oldRail.replaceWith(rail);
@@ -158,7 +162,7 @@ export class HomeView {
 
   _layout(modRows, boardsTable, agents) {
     const layout = DomBuilder.el("div", "layout");
-    layout.appendChild(this._rail(modRows));
+    layout.appendChild(this._railView.render(modRows, this._loops, this._filter));
     layout.appendChild(this._main(modRows, boardsTable, agents));
     return layout;
   }
@@ -190,49 +194,6 @@ export class HomeView {
     }
     if (!record.id) return;
     this.openBoard(record.mod, record.id);
-  }
-
-  _rail(modRows) {
-    const rail = DomBuilder.el("nav", "clay on-verdigris rail");
-    const head = DomBuilder.el("div", "rail-head");
-    head.appendChild(DomBuilder.el("b", "panel-title", "mods"));
-    head.appendChild(this._wakeButton.build());
-    rail.appendChild(head);
-    for (const row of modRows) {
-      rail.appendChild(this._railItem(row));
-    }
-    return rail;
-  }
-
-  _railItem(row) {
-    const item = DomBuilder.el("span");
-    if (row.error) {
-      item.textContent = row.repo;
-      return item;
-    }
-    const activity = ActivityReader.read(row);
-    item.appendChild(this._railTitle(row.name, activity));
-    item.appendChild(DomBuilder.el("em", "count", String(row.open_boards)));
-    if (activity.task) item.appendChild(DomBuilder.el("small", "rail-task", activity.task));
-    if (activity.fine) item.appendChild(DomBuilder.el("small", "rail-fine", activity.fine));
-    const pill = LoopPillView.render(this._loops[row.name] || [], new Date(), {
-      api: this._api,
-      modName: row.name,
-      onRetried: () => this._refreshRailCounts(),
-    });
-    if (pill) item.appendChild(pill);
-    item.classList.toggle("is-selected", row.name === this._filter);
-    item.addEventListener("click", () => this._toggleFilter(row.name));
-    return item;
-  }
-
-  _railTitle(name, activity) {
-    const title = DomBuilder.el("i", "rail-title");
-    const dot = DomBuilder.el("i", activity.state === "idle" ? "rail-dot" : `rail-dot is-${activity.state}`);
-    dot.title = activity.tooltip;
-    title.appendChild(dot);
-    title.appendChild(document.createTextNode(name));
-    return title;
   }
 
   _announceHome() {
