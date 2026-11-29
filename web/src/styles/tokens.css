@@ -44,7 +44,7 @@
   --accent-on-teal: #c2708a;
   --accent-on-verdigris: #c761b6;
 
-  /* agent chip states: calm tints of existing hues, one per state (web/agent_chip.js) */
+  /* agent chip states: calm tints of existing hues, one per state (web/src/features/home/AgentChip.tsx) */
   --chip-stale: color-mix(in srgb, var(--color-ink-dim) 14%, var(--clay-card));
   --chip-claude: color-mix(in srgb, var(--hue-teal) 28%, var(--clay-card));
   --chip-glm: color-mix(in srgb, var(--comp-sienna) 28%, var(--clay-card));

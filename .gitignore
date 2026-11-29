@@ -4,10 +4,6 @@ __pycache__/
 .pytest_cache/
 testing.toml
 backups/
-demo/**/answers.json
-demo/**/notes/
-demo/**/briefs/
-demo/**/LOG.md
 
 # workbench runtime files
 /boards/
@@ -20,9 +16,6 @@ demo/**/LOG.md
 /notes/
 /tracking.md
 /LESSONS.md
-/unused-ids.json
-scripts/start-workbench-hidden.vbs
-scripts/sdk_spike.py
 
 # web build
 web/node_modules/

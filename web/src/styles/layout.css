@@ -46,22 +46,9 @@
 
 /* home panels */
 .boards, .status-mod { padding: 20px 22px; min-width: 0; }
-/* table scroll bar: the same groove and lump as scrollbar.css, drawn by scrollable_table.js and lined up with the cell text */
+/* table scroll: the native bar stays hidden; SimpleBar draws its own clay bar instead */
 .table-scroll { overflow-x: auto; scrollbar-width: none; outline: none; }
 .table-scroll::-webkit-scrollbar { display: none; }
-.scroll-track {
-  position: relative; height: calc(var(--scroll-size) - 2 * var(--scroll-breath));
-  margin: var(--space-lg) 10px calc(var(--space-md) + var(--scroll-breath)); border-radius: var(--scroll-size);
-  background: var(--scroll-track); box-shadow: var(--scroll-track-dent);
-}
-.scrollable:has(.table-scroll:focus-visible) .scroll-track { box-shadow: var(--scroll-track-dent), 0 0 0 2px var(--clay-card), 0 0 0 5px var(--color-ink-dim); }
-.scroll-thumb {
-  position: absolute; top: var(--scroll-thumb-inset); bottom: var(--scroll-thumb-inset);
-  border-radius: var(--scroll-size); cursor: grab; touch-action: none;
-  background: var(--clay-grain), var(--clay-lit), var(--clay-tag); box-shadow: var(--scroll-thumb-shadow);
-}
-.scroll-thumb:hover, .scrollable:has(.table-scroll:focus-visible) .scroll-thumb { background: var(--clay-grain), var(--clay-lit), var(--clay-gold); }
-.scroll-thumb:active { cursor: grabbing; }
 .status-mod h3 { color: var(--color-ink-dim); }
 .clay table { width: 100%; border-collapse: collapse; color: var(--color-ink); }
 .clay th {
@@ -88,8 +75,7 @@
 .board-split { display: grid; grid-template-columns: minmax(0, 3.2fr) minmax(320px, 1fr); gap: 22px; align-items: start; }
 .board-whiteboard { padding: 20px; display: grid; gap: 14px; align-content: start; min-width: 0; }
 .board-hint { font-size: 13px; color: var(--color-ink-dim); }
-.items, .items-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; }
-.items-row { grid-column: 1 / -1; }
+.items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; }
 .item { display: grid; gap: 6px; align-content: start; min-width: 0; }
 .item-well {
   width: 100%; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; padding: 0;
@@ -130,7 +116,6 @@
 @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } .rail { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); } .rail b { grid-column: 1 / -1; } }
 
 /* whiteboard info cards and the note box */
-.item-info { padding: 16px; display: grid; gap: 6px; align-content: start; color: var(--color-ink); }
 .item-line { font: 700 13px var(--font-body); color: var(--color-ink); }
 .note-box { position: absolute; z-index: 10; padding: 8px; display: grid; gap: 4px; min-width: 220px; }
 .note-actions { display: flex; gap: 4px; }

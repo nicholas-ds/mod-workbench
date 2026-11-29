@@ -160,12 +160,6 @@ export const useAgents = (): UseQueryResult<readonly Agent[]> =>
     refetchInterval: AGENTS_POLL_MS,
   });
 
-export const useBoards = (mod: string, state: string): UseQueryResult<BoardsBody> =>
-  useQuery({
-    queryKey: queryKeys.boards(mod, state),
-    queryFn: () => getJson<BoardsBody>(`${modUrl(mod)}/boards?state=${encodeURIComponent(state)}`),
-  });
-
 export const useBoard = (mod: string, id: string): UseQueryResult<Board> =>
   useQuery({ queryKey: queryKeys.board(mod, id), queryFn: () => getJson<Board>(boardUrl(mod, id)) });
 

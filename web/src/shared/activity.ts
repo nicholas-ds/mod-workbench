@@ -1,7 +1,6 @@
 import type { ModRow, WorkspaceStatus } from "../api/queries";
 
 export type ActivityState = "idle" | "needs-you" | "stuck" | "worker" | "working";
-export type Activity = ReturnType<typeof readActivity>;
 
 type Values = WorkspaceStatus["values"];
 
