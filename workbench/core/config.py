@@ -27,6 +27,7 @@ class ModConfig:
     log: Path
     briefs: Path
     exports: Path
+    research: str | None = None
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,8 @@ def load_config(repo: Path) -> ModConfig:
     _reject_missing_fields(raw, config_path)
     screens = _screens(raw, config_path)
     name = _name(raw, config_path)
-    return _build_config(raw, resolved_repo, name, screens)
+    research = _research(raw, config_path)
+    return _build_config(raw, resolved_repo, name, screens, research)
 
 
 def discover_mods(roots: list[Path]) -> list[ModConfig | ModError]:
@@ -99,11 +101,19 @@ def _name(raw: dict[str, object], config_path: Path) -> str:
     return raw["name"]
 
 
+def _research(raw: dict[str, object], config_path: Path) -> str | None:
+    research = raw.get("research")
+    if research is not None and not isinstance(research, str):
+        raise ConfigError(f"{config_path}: research must be a string")
+    return research
+
+
 def _build_config(
     raw: dict[str, object],
     repo: Path,
     name: str,
     screens: tuple[str, ...],
+    research: str | None,
 ) -> ModConfig:
     paths = {field: (repo / str(raw[field])).resolve() for field in _PATH_FIELDS}
     return ModConfig(
@@ -117,4 +127,5 @@ def _build_config(
         log=paths["log"],
         briefs=paths["briefs"],
         exports=paths["exports"],
+        research=research,
     )

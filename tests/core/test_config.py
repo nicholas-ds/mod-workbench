@@ -46,6 +46,21 @@ def test_load_valid_config(tmp_path: Path) -> None:
         assert path.is_absolute()
 
 
+def test_research_is_none_when_absent(tmp_path: Path) -> None:
+    assert load_config(make_repo(tmp_path, "mod-r")).research is None
+
+
+def test_research_reads_the_named_repo(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path, "mod-r", CONFIG_TOML + '\nresearch = "ResearchRepo"')
+    assert load_config(repo).research == "ResearchRepo"
+
+
+def test_research_that_is_not_a_string_raises(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path, "mod-r", CONFIG_TOML + "\nresearch = 3")
+    with pytest.raises(ConfigError):
+        load_config(repo)
+
+
 def test_missing_name_raises(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, "mod-b", 'platform = ".."\n')
     with pytest.raises(ConfigError):

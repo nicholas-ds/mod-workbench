@@ -1,7 +1,8 @@
 """Scanner for research handoff items that wait, across all mod repos.
 
 Each build repo may keep `docs/research-handoff/` with a `requests.md`
-checklist and one topic `*.md` file per answered question. A topic file
+checklist and one topic `*.md` file per answered question. Open requests
+go to the research repo that the build repo names in its `research` key. A topic file
 still waits when no board or the repo's `tracking.md` mentions it. Read-only: nothing here writes
 to disk.
 """
@@ -67,17 +68,19 @@ def read_tracking_text(tracking_file: Path) -> tuple[str, ...]:
     return (tracking_file.read_text(encoding="utf-8", errors="replace"),)
 
 
-def scan_handoffs(registry: ModRegistry, research_mod: str) -> HandoffReport:
+def scan_handoffs(registry: ModRegistry) -> HandoffReport:
     """Build the research handoff report from all build mod repos."""
     cfgs = [r for r in registry.all() if isinstance(r, ModConfig)]
-    rows = [_request_row(cfgs, research_mod)] + [_file_row(cfg) for cfg in cfgs]
+    research_repos = sorted({cfg.research for cfg in cfgs if cfg.research})
+    request_rows = [_request_row(cfgs, research) for research in research_repos]
+    rows = request_rows + [_file_row(cfg) for cfg in cfgs]
     present = tuple(row for row in rows if row is not None)
     return HandoffReport(rows=present, total=sum(len(row.items) for row in present))
 
 
-def _request_row(cfgs: list[ModConfig], research_mod: str) -> HandoffRow | None:
+def _request_row(cfgs: list[ModConfig], research: str) -> HandoffRow | None:
     items: list[str] = []
-    for cfg in cfgs:
+    for cfg in (c for c in cfgs if c.research == research):
         handoff_dir = cfg.repo.joinpath(*_HANDOFF_PARTS)
         if not handoff_dir.is_dir():
             continue
@@ -85,7 +88,7 @@ def _request_row(cfgs: list[ModConfig], research_mod: str) -> HandoffRow | None:
             items.append(f"{cfg.name}: {line}")
     if not items:
         return None
-    return HandoffRow(kind=REQUESTS_KIND, target=research_mod, label="Research",
+    return HandoffRow(kind=REQUESTS_KIND, target=research, label="Research",
                       items=tuple(items))
 
 

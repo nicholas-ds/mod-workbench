@@ -21,10 +21,11 @@ class FakeRegistry:
         return self._results
 
 
-def make_cfg(repo: Path, name: str = "CityMod", tracking: Path | None = None) -> ModConfig:
+def make_cfg(repo: Path, name: str = "CityMod", tracking: Path | None = None,
+             research: str | None = "ResearchMod") -> ModConfig:
     return ModConfig(name=name, repo=repo, platform=repo, screens=("ui/**/*.swf",),
                      boards=repo / "boards", status=repo, tracking=tracking or repo, log=repo,
-                     briefs=repo, exports=repo)
+                     briefs=repo, exports=repo, research=research)
 
 
 def write_handoff(repo: Path, requests: str = "", files: dict[str, str] | None = None) -> Path:
@@ -140,6 +141,22 @@ def test_scanner_targets_request_row_at_research_mod_and_prefixes_items(tmp_path
     assert report.total == 1
 
 
+def test_scanner_skips_requests_of_a_mod_without_research_repo(tmp_path: Path) -> None:
+    write_handoff(tmp_path, requests="- [open] how many cows?\n")
+    registry = FakeRegistry([make_cfg(tmp_path, research=None)])
+    assert report_for(registry).rows == ()
+
+
+def test_scanner_gives_one_request_row_per_research_repo(tmp_path: Path) -> None:
+    write_handoff(tmp_path / "a", requests="- [open] one\n")
+    write_handoff(tmp_path / "b", requests="- [open] two\n")
+    registry = FakeRegistry([make_cfg(tmp_path / "a", "AMod", research="ResA"),
+                             make_cfg(tmp_path / "b", "BMod", research="ResB")])
+    rows = report_for(registry).rows
+    assert [(row.target, row.items) for row in rows] == [
+        ("ResA", ("AMod: - [open] one",)), ("ResB", ("BMod: - [open] two",))]
+
+
 def test_scanner_lists_unpicked_files_per_mod_and_skips_picked(tmp_path: Path) -> None:
     write_handoff(tmp_path, files={"picked.md": "t", "waiting.md": "t"})
     boards = tmp_path / "boards" / "open" / "b1"
@@ -191,4 +208,4 @@ def test_scanner_merges_requests_of_all_mods_and_skips_errors(tmp_path: Path) ->
 
 
 def report_for(registry: FakeRegistry) -> HandoffReport:
-    return scan_handoffs(registry=registry, research_mod="ResearchMod")
+    return scan_handoffs(registry=registry)

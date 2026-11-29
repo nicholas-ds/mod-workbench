@@ -198,7 +198,7 @@ class ApiFactory:
                        permissions, threads=stack.threads),
             ThreadRoutes(directory, stack.threads, stack.resolver),
             WakeRoutes(WakeBroadcaster(directory, stack.resolver)),
-            HandoffRoutes(partial(scan_handoffs, registry, "StarfieldModResearch"), stack.resolver),
+            HandoffRoutes(partial(scan_handoffs, registry), stack.resolver),
             UploadRoutes(directory, ChatUploadSaver()),
             VersionRoutes(
                 lambda: check_versions(
