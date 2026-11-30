@@ -100,3 +100,13 @@ def test_check_ignores_raised_by_of_other_boards_for_chat_name(tmp_path: Path) -
                          GOOD_BOARD.replace("items:", "raised_by: chat-main\nitems:"))
     add_item_files(folder)
     assert make_named_validator("Research").check(folder) == ()
+
+
+def test_check_reports_id_already_used_by_a_closed_board(tmp_path: Path) -> None:
+    folder = write_board(tmp_path / "boards" / "open" / "board-1")
+    (folder / "shot.png").write_bytes(b"png")
+    (folder / "sketch.html").write_text("<!-- workbench-base-style -->", encoding="utf-8")
+    write_board(tmp_path / "boards" / "done" / "board-1")
+
+    assert make_validator().check(folder) == (
+        "board-1: id already used by a board in done/. Pick a new id.",)
