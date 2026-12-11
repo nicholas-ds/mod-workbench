@@ -24,7 +24,7 @@ export function HeaderBar(): JSX.Element {
       type="button"
       className={section === id ? "stage-tab is-selected" : "stage-tab"}
       aria-current={section === id ? "page" : "false"}
-      onClick={() => navigate(`/section/${id}`)}
+      onClick={() => { navigate(`/section/${id}`); setOpen(false); }}
     >
       {label}
     </button>
@@ -50,7 +50,7 @@ export function HeaderBar(): JSX.Element {
             {/* The panel is portaled out of the popper wrapper so the fixed position in clay.css applies,
                 and stays mounted hidden, so LookMenu and the chips keep their own panels open. */}
             {createPortal(
-              <div ref={panelRef} className="more-panel clay-small" hidden={!open} onClick={() => setOpen(false)}>
+              <div ref={panelRef} className="more-panel clay-small" hidden={!open}>
                 {stageTab("tasks", "all tasks")}
                 <LookMenu />
                 <VersionsChip />

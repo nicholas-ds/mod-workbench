@@ -3,7 +3,13 @@ import { useSessionInfo } from "./chatQueries";
 
 const COPY_MS = 1200;
 const NO_SESSION = "no session yet";
+const SHORT_LEN = 8;
 const WINDOWS_PATH = /^[a-zA-Z]:/;
+
+// One short word for the chip: drop a "word_" prefix, keep the first characters. The full id stays in the title.
+function shortId(id: string): string {
+  return id.replace(/^[a-z]+_/, "").slice(0, SHORT_LEN);
+}
 
 export function SessionIdChip(props: { readonly chatKey: string | null }): JSX.Element | null {
   const info = useSessionInfo(props.chatKey).data;
@@ -23,7 +29,7 @@ export function SessionIdChip(props: { readonly chatKey: string | null }): JSX.E
   return (
     <>
       <button className="session-chip" type="button" disabled={id === ""} title={id === "" ? undefined : `click to copy: ${command}`} onClick={copy}>
-        {id === "" ? NO_SESSION : copied ? "copied" : id}
+        {id === "" ? NO_SESSION : copied ? "copied" : shortId(id)}
       </button>
       <ContextMeter percent={info?.context_percent ?? null} />
     </>

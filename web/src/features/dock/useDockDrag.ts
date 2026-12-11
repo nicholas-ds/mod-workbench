@@ -1,8 +1,8 @@
 import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useRef, useState } from "react";
 
 const DRAG_THRESHOLD_PX = 4;
-const MIN_WIDTH_PX = 320;
-const MIN_HEIGHT_PX = 220;
+const MIN_WIDTH_PX = 447.444; // the width the author fixed the popup at; it may not shrink below this
+const MIN_HEIGHT_PX = 405.333; // the height the author fixed the popup at; it may not shrink below this
 const POS_KEY = "wb-dock-pos-open";
 const SIZE_KEY = "wb-dock-size";
 
